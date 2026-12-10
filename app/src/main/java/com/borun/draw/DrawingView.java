@@ -43,6 +43,9 @@ public class DrawingView extends View {
     private final Runnable autosaveTask=()->saveAutosave();
     private final int[] backgrounds={0xff1c202a,Color.WHITE,Color.BLACK,0xffe8eaf6,0xfffff3e0,0xffdcedc8};
     private int backgroundIndex=0;
+    private boolean showGrid=false,mirrorMode=false,symmetryMode=false;
+    private int strokeStyle=0,brushOpacity=255;
+    private float textSize=28f;
 
     public DrawingView(Context context){
         super(context);setLayerType(View.LAYER_TYPE_SOFTWARE,null);
@@ -60,21 +63,39 @@ public class DrawingView extends View {
     public void setLayer(int l){activeLayer=Math.max(0,Math.min(2,l));invalidate();}
     public void setShapeMode(int m){shapeMode=m;tool=TOOL_SHAPE;eraserActive=false;Toast.makeText(getContext(),"Проведи пальцем по холсту",Toast.LENGTH_SHORT).show();}
     public void setPendingText(String t){pendingText=t;tool=TOOL_TEXT;eraserActive=false;}
-    public void cycleBackground(){backgroundIndex=(backgroundIndex+1)%backgrounds.length;paperColor=backgrounds[backgroundIndex];scheduleAutosave();invalidate();Toast.makeText(getContext(),"Фон изменён",Toast.LENGTH_SHORT).show();}
+    public void cycleBackground(){backgroundIndex=(backgroundIndex+1)%backgrounds.length;setBackgroundPreset(backgroundIndex);}
+    public void setBackgroundPreset(int index){backgroundIndex=Math.max(0,Math.min(backgrounds.length-1,index));paperColor=backgrounds[backgroundIndex];scheduleAutosave();invalidate();}
+    public void toggleGrid(){showGrid=!showGrid;invalidate();Toast.makeText(getContext(),showGrid?"Сетка включена":"Сетка выключена",Toast.LENGTH_SHORT).show();}
+    public void toggleMirror(){mirrorMode=!mirrorMode;if(mirrorMode)symmetryMode=false;invalidate();Toast.makeText(getContext(),mirrorMode?"Зеркальный режим включён":"Зеркальный режим выключен",Toast.LENGTH_SHORT).show();}
+    public void toggleSymmetry(){symmetryMode=!symmetryMode;if(symmetryMode)mirrorMode=false;invalidate();Toast.makeText(getContext(),symmetryMode?"Симметрия включена":"Симметрия выключена",Toast.LENGTH_SHORT).show();}
+    public void cycleStrokeStyle(){strokeStyle=(strokeStyle+1)%3;Toast.makeText(getContext(),new String[]{"Сплошная кисть","Пунктирная кисть","Точечная кисть"}[strokeStyle],Toast.LENGTH_SHORT).show();}
+    public void setBrushOpacity(int value){brushOpacity=Math.max(0,Math.min(255,value*255/100));}
+    public void setTextSize(float value){textSize=value;}
+    public void resetZoom(){scale=1f;invalidate();}
+    public void clearAll(){for(ArrayList<Stroke> layer:layers)layer.clear();texts.clear();restoredBitmap=null;scheduleAutosave();invalidate();}
     private Paint makeBrush(){
         Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(eraserActive?paperColor:brushColor);p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(eraserActive?eraserWidth:brushWidth);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
-        if(!eraserActive&&brushMode==1)p.setAlpha(110);
-        if(!eraserActive&&brushMode==2){p.setColor(0xff00e5ff);p.setShadowLayer(14,0,0,0xff00e5ff);}
+        if(!eraserActive){p.setAlpha(brushMode==1?Math.min(110,brushOpacity):brushOpacity);}
+        if(!eraserActive&&brushMode==2){p.setColor(0xff00e5ff);p.setAlpha(brushOpacity);p.setShadowLayer(14,0,0,0xff00e5ff);}
+        if(strokeStyle==1)p.setPathEffect(new android.graphics.DashPathEffect(new float[]{18,10},0));
+        else if(strokeStyle==2)p.setPathEffect(new android.graphics.DashPathEffect(new float[]{2,12},0));
         return p;
     }
     private void render(Canvas c){
         c.drawColor(paperColor);
         if(restoredBitmap!=null)c.drawBitmap(restoredBitmap,null,new RectF(0,0,getWidth(),getHeight()),null);
-        for(ArrayList<Stroke> layer:layers)for(Stroke s:layer)c.drawPath(s.path,s.paint);
-        if(currentPath!=null&&currentPaint!=null)c.drawPath(currentPath,currentPaint);
-        if(previewPath!=null&&currentPaint!=null)c.drawPath(previewPath,currentPaint);
+        for(ArrayList<Stroke> layer:layers)for(Stroke s:layer)drawWithSymmetry(c,s.path,s.paint);
+        if(currentPath!=null&&currentPaint!=null)drawWithSymmetry(c,currentPath,currentPaint);
+        if(previewPath!=null&&currentPaint!=null)drawWithSymmetry(c,previewPath,currentPaint);
         for(TextItem t:texts)c.drawText(t.text,t.x,t.y,t.paint);
+        if(showGrid){Paint grid=new Paint(Paint.ANTI_ALIAS_FLAG);grid.setColor(paperColor==Color.BLACK?0xff555555:0xffc3c8d2);grid.setStrokeWidth(1);grid.setAlpha(100);float step=dpGrid();for(float x=0;x<getWidth();x+=step)c.drawLine(x,0,x,getHeight(),grid);for(float y=0;y<getHeight();y+=step)c.drawLine(0,y,getWidth(),y,grid);}
+    }
+    private float dpGrid(){return 32f*getResources().getDisplayMetrics().density;}
+    private void drawWithSymmetry(Canvas c,Path path,Paint paint){
+        c.drawPath(path,paint);
+        if(mirrorMode||symmetryMode){int s=c.save();c.scale(-1,1,getWidth()/2f,0);c.drawPath(path,paint);c.restoreToCount(s);}
+        if(symmetryMode){int s=c.save();c.scale(1,-1,0,getHeight()/2f);c.drawPath(path,paint);c.restoreToCount(s);s=c.save();c.scale(-1,-1,getWidth()/2f,getHeight()/2f);c.drawPath(path,paint);c.restoreToCount(s);}
     }
     @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);int save=canvas.save();canvas.scale(scale,scale,getWidth()/2f,getHeight()/2f);render(canvas);canvas.restoreToCount(save);}
     @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){super.onSizeChanged(w,h,oldw,oldh);if(!restored&&w>0&&h>0){restored=true;restoreAutosave();}}
@@ -88,7 +109,7 @@ public class DrawingView extends View {
                 startX=x;startY=y;
                 if(tool==TOOL_FILL){paperColor=brushColor;scheduleAutosave();invalidate();return true;}
                 if(tool==TOOL_PICKER){pickColor(x,y);tool=TOOL_DRAW;return true;}
-                if(tool==TOOL_TEXT){if(pendingText!=null){Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(brushColor);p.setTextSize(Math.max(22,brushWidth*3));p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);texts.add(new TextItem(pendingText,x,y,p));pendingText=null;tool=TOOL_DRAW;scheduleAutosave();invalidate();}return true;}
+                if(tool==TOOL_TEXT){if(pendingText!=null){Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(brushColor);p.setTextSize(textSize);p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);texts.add(new TextItem(pendingText,x,y,p));pendingText=null;tool=TOOL_DRAW;scheduleAutosave();invalidate();}return true;}
                 if(tool==TOOL_SHAPE){currentPaint=makeBrush();previewPath=new Path();previewPath.moveTo(x,y);return true;}
                 currentPath=new Path();currentPath.moveTo(x,y);currentPaint=makeBrush();invalidate();return true;
             case MotionEvent.ACTION_MOVE:
