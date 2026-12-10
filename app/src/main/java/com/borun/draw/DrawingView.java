@@ -30,6 +30,11 @@ public class DrawingView extends View {
     private static class TextItem { String text; float x,y; Paint paint; TextItem(String t,float a,float b,Paint p){text=t;x=a;y=b;paint=new Paint(p);} }
     private final ArrayList<ArrayList<Stroke>> layers=new ArrayList<>();
     private final ArrayList<TextItem> texts=new ArrayList<>();
+    private final ArrayList<Stroke> redoStrokes=new ArrayList<>();
+    private final ArrayList<Integer> redoLayers=new ArrayList<>();
+    private final boolean[] layerVisible={true,true,true},layerLocked={false,false,false};
+    private final String[] layerNames={"Слой 1","Слой 2","Слой 3"};
+    private final int[] layerOpacity={255,255,255};
     private Path currentPath,previewPath;
     private Paint currentPaint;
     private int brushColor=Color.WHITE,paperColor=Color.rgb(28,32,42);
@@ -43,7 +48,7 @@ public class DrawingView extends View {
     private final Runnable autosaveTask=()->saveAutosave();
     private final int[] backgrounds={0xff1c202a,Color.WHITE,Color.BLACK,0xffe8eaf6,0xfffff3e0,0xffdcedc8};
     private int backgroundIndex=0;
-    private boolean showGrid=false,mirrorMode=false,symmetryMode=false;
+    private boolean showGrid=false,mirrorMode=false,symmetryMode=false,showRulers=false,showCanvasBorder=true,alternateGrid=false;
     private int strokeStyle=0,brushOpacity=255;
     private float textSize=28f,gridSpacing=32f;
 
@@ -61,6 +66,26 @@ public class DrawingView extends View {
     public void setBrushMode(int m){brushMode=m;eraserActive=false;tool=TOOL_DRAW;}
     public void setTool(int t){tool=t;eraserActive=false;}
     public void setLayer(int l){activeLayer=Math.max(0,Math.min(2,l));invalidate();}
+    public void redo(){if(redoStrokes.isEmpty()){Toast.makeText(getContext(),"Повторять нечего",Toast.LENGTH_SHORT).show();return;}int i=redoStrokes.size()-1;Stroke st=redoStrokes.remove(i);int li=redoLayers.remove(i);layers.get(li).add(st);activeLayer=li;scheduleAutosave();invalidate();}
+    public void toggleActiveLayerVisibility(){layerVisible[activeLayer]=!layerVisible[activeLayer];invalidate();Toast.makeText(getContext(),layerVisible[activeLayer]?"Слой показан":"Слой скрыт",Toast.LENGTH_SHORT).show();}
+    public void toggleActiveLayerLock(){layerLocked[activeLayer]=!layerLocked[activeLayer];Toast.makeText(getContext(),layerLocked[activeLayer]?"Слой заблокирован":"Слой разблокирован",Toast.LENGTH_SHORT).show();}
+    public void renameActiveLayer(String name){if(name!=null&&!name.trim().isEmpty())layerNames[activeLayer]=name.trim();}
+    public String getActiveLayerName(){return layerNames[activeLayer];}
+    public void moveActiveLayer(int direction){int target=activeLayer+direction;if(target<0||target>=3)return;ArrayList<Stroke> tmp=layers.get(target);layers.set(target,layers.get(activeLayer));layers.set(activeLayer,tmp);boolean v=layerVisible[target];layerVisible[target]=layerVisible[activeLayer];layerVisible[activeLayer]=v;boolean l=layerLocked[target];layerLocked[target]=layerLocked[activeLayer];layerLocked[activeLayer]=l;String n=layerNames[target];layerNames[target]=layerNames[activeLayer];layerNames[activeLayer]=n;int o=layerOpacity[target];layerOpacity[target]=layerOpacity[activeLayer];layerOpacity[activeLayer]=o;activeLayer=target;invalidate();scheduleAutosave();}
+    public void mergeAllLayers(){for(int i=1;i<3;i++){layers.get(0).addAll(layers.get(i));layers.get(i).clear();}activeLayer=0;invalidate();scheduleAutosave();}
+    public void clearTexts(){texts.clear();invalidate();scheduleAutosave();}
+    public void setLayerOpacity(int value){layerOpacity[activeLayer]=Math.max(0,Math.min(255,value*255/100));invalidate();}
+    public void toggleRulers(){showRulers=!showRulers;invalidate();}
+    public void toggleCanvasBorder(){showCanvasBorder=!showCanvasBorder;invalidate();}
+    public void toggleGridColor(){alternateGrid=!alternateGrid;invalidate();}
+    public void swapColors(){int c=brushColor;brushColor=paperColor;paperColor=c;invalidate();}
+    public void resetBrushSettings(){brushWidth=9;eraserWidth=30;brushOpacity=255;brushMode=0;strokeStyle=0;eraserActive=false;tool=TOOL_DRAW;invalidate();}
+    public void cycleBrushCap(){if(currentPaint==null)currentPaint=makeBrush();currentPaint.setStrokeCap(currentPaint.getStrokeCap()==Paint.Cap.ROUND?Paint.Cap.SQUARE:Paint.Cap.ROUND);}
+    public void zoomPreset(float value){scale=Math.max(0.5f,Math.min(4f,value));invalidate();}
+    public String canvasInfo(){return "Размер холста: "+getWidth()+" × "+getHeight()+" px\\nМасштаб: "+Math.round(scale*100)+"%\\nАктивный слой: "+layerNames[activeLayer]+"\\nСлои: 3";}
+    public void startBlankLayer(){int target=(activeLayer+1)%3;layers.get(target).clear();layerVisible[target]=true;layerLocked[target]=false;activeLayer=target;invalidate();scheduleAutosave();}
+    public void setShapeSelection(int mode){setShapeMode(mode);}
+    public void setBrushSelection(int mode){setBrushMode(mode);}
     public void setShapeMode(int m){shapeMode=m;tool=TOOL_SHAPE;eraserActive=false;Toast.makeText(getContext(),"Проведи пальцем по холсту",Toast.LENGTH_SHORT).show();}
     public void setPendingText(String t){pendingText=t;tool=TOOL_TEXT;eraserActive=false;}
     public void cycleBackground(){backgroundIndex=(backgroundIndex+1)%backgrounds.length;setBackgroundPreset(backgroundIndex);}
@@ -89,11 +114,13 @@ public class DrawingView extends View {
     private void render(Canvas c){
         c.drawColor(paperColor);
         if(restoredBitmap!=null)c.drawBitmap(restoredBitmap,null,new RectF(0,0,getWidth(),getHeight()),null);
-        for(ArrayList<Stroke> layer:layers)for(Stroke s:layer)drawWithSymmetry(c,s.path,s.paint);
+        for(int li=0;li<layers.size();li++){if(!layerVisible[li])continue;for(Stroke s:layers.get(li)){Paint lp=new Paint(s.paint);lp.setAlpha(lp.getAlpha()*layerOpacity[li]/255);drawWithSymmetry(c,s.path,lp);}}
         if(currentPath!=null&&currentPaint!=null)drawWithSymmetry(c,currentPath,currentPaint);
         if(previewPath!=null&&currentPaint!=null)drawWithSymmetry(c,previewPath,currentPaint);
         for(TextItem t:texts)c.drawText(t.text,t.x,t.y,t.paint);
-        if(showGrid){Paint grid=new Paint(Paint.ANTI_ALIAS_FLAG);grid.setColor(paperColor==Color.BLACK?0xff555555:0xffc3c8d2);grid.setStrokeWidth(1);grid.setAlpha(100);float step=dpGrid();for(float x=0;x<getWidth();x+=step)c.drawLine(x,0,x,getHeight(),grid);for(float y=0;y<getHeight();y+=step)c.drawLine(0,y,getWidth(),y,grid);}
+        if(showGrid){Paint grid=new Paint(Paint.ANTI_ALIAS_FLAG);grid.setColor(alternateGrid?0xff607d8b:(paperColor==Color.BLACK?0xff555555:0xffc3c8d2));grid.setStrokeWidth(1);grid.setAlpha(100);float step=dpGrid();for(float x=0;x<getWidth();x+=step)c.drawLine(x,0,x,getHeight(),grid);for(float y=0;y<getHeight();y+=step)c.drawLine(0,y,getWidth(),y,grid);}
+        if(showCanvasBorder){Paint edge=new Paint(Paint.ANTI_ALIAS_FLAG);edge.setColor(0xff78909c);edge.setStyle(Paint.Style.STROKE);edge.setStrokeWidth(2);c.drawRect(1,1,getWidth()-1,getHeight()-1,edge);}
+        if(showRulers){Paint ruler=new Paint(Paint.ANTI_ALIAS_FLAG);ruler.setColor(0xff90a4ae);ruler.setTextSize(10);for(int x=0;x<getWidth();x+=50)c.drawText(String.valueOf(x),x+2,11,ruler);for(int y=50;y<getHeight();y+=50)c.drawText(String.valueOf(y),2,y-2,ruler);}
     }
     private float dpGrid(){return gridSpacing*getResources().getDisplayMetrics().density;}
     private void drawWithSymmetry(Canvas c,Path path,Paint paint){
@@ -120,8 +147,8 @@ public class DrawingView extends View {
                 if(tool==TOOL_SHAPE&&previewPath!=null){previewPath=makeShape(x,y);invalidate();return true;}
                 if(currentPath!=null){currentPath.lineTo(x,y);invalidate();}return true;
             case MotionEvent.ACTION_UP:
-                if(tool==TOOL_SHAPE&&previewPath!=null){layers.get(activeLayer).add(new Stroke(previewPath,currentPaint));previewPath=null;currentPaint=null;tool=TOOL_DRAW;scheduleAutosave();invalidate();return true;}
-                if(currentPath!=null){currentPath.lineTo(x,y);layers.get(activeLayer).add(new Stroke(currentPath,currentPaint));currentPath=null;currentPaint=null;scheduleAutosave();invalidate();}
+                if(tool==TOOL_SHAPE&&previewPath!=null){layers.get(activeLayer).add(new Stroke(previewPath,currentPaint));redoStrokes.clear();redoLayers.clear();previewPath=null;currentPaint=null;tool=TOOL_DRAW;scheduleAutosave();invalidate();return true;}
+                if(currentPath!=null){currentPath.lineTo(x,y);layers.get(activeLayer).add(new Stroke(currentPath,currentPaint));redoStrokes.clear();redoLayers.clear();currentPath=null;currentPaint=null;scheduleAutosave();invalidate();}
                 performClick();return true;
         }return true;
     }
@@ -138,7 +165,7 @@ public class DrawingView extends View {
         catch(Exception ex){Toast.makeText(getContext(),"Не удалось выбрать цвет",Toast.LENGTH_SHORT).show();}
     }
     @Override public boolean performClick(){super.performClick();return true;}
-    public void undo(){ArrayList<Stroke> list=layers.get(activeLayer);if(!list.isEmpty()){list.remove(list.size()-1);scheduleAutosave();invalidate();}else if(!texts.isEmpty()){texts.remove(texts.size()-1);scheduleAutosave();invalidate();}else Toast.makeText(getContext(),"На этом слое нечего отменять",Toast.LENGTH_SHORT).show();}
+    public void undo(){ArrayList<Stroke> list=layers.get(activeLayer);if(!list.isEmpty()){Stroke st=list.remove(list.size()-1);redoStrokes.add(st);redoLayers.add(activeLayer);scheduleAutosave();invalidate();}else if(!texts.isEmpty()){texts.remove(texts.size()-1);scheduleAutosave();invalidate();}else Toast.makeText(getContext(),"На этом слое нечего отменять",Toast.LENGTH_SHORT).show();}
     public void clear(){layers.get(activeLayer).clear();texts.clear();currentPath=null;previewPath=null;scheduleAutosave();invalidate();}
     private Bitmap snapshot(){if(getWidth()<=0||getHeight()<=0)return null;Bitmap b=Bitmap.createBitmap(getWidth(),getHeight(),Bitmap.Config.ARGB_8888);render(new Canvas(b));return b;}
     private void scheduleAutosave(){handler.removeCallbacks(autosaveTask);handler.postDelayed(autosaveTask,650);}
