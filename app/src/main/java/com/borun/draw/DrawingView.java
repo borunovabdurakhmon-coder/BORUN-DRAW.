@@ -42,7 +42,11 @@ public class DrawingView extends View {
     private boolean eraserActive=false,restored=false;
     private int activeLayer=0,tool=TOOL_DRAW,brushMode=0,shapeMode=0;
     private String pendingText=null;
-    private Bitmap restoredBitmap;
+    private Bitmap restoredBitmap, importedImage;
+    private final Paint imagePaint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+    private float imageRotation=0f,imageScale=1f,imageBrightness=0f,imageContrast=1f,imageSaturation=1f;
+    private boolean imageFlipX=false,imageFlipY=false;
+    private int imageFilter=0;
     private final ScaleGestureDetector scaleDetector;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Runnable autosaveTask=()->saveAutosave();
@@ -58,6 +62,47 @@ public class DrawingView extends View {
         scaleDetector=new ScaleGestureDetector(context,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
             @Override public boolean onScale(ScaleGestureDetector d){scale=Math.max(0.5f,Math.min(4f,scale*d.getScaleFactor()));invalidate();return true;}
         });
+    }
+    public void setImportedImage(Bitmap bitmap){if(importedImage!=null&&!importedImage.isRecycled())importedImage.recycle();importedImage=bitmap;imageRotation=0;imageScale=1f;imageFlipX=false;imageFlipY=false;resetImageAdjustments();scheduleAutosave();invalidate();Toast.makeText(getContext(),"Изображение добавлено",Toast.LENGTH_SHORT).show();}
+    public void removeImportedImage(){if(importedImage!=null&&!importedImage.isRecycled())importedImage.recycle();importedImage=null;scheduleAutosave();invalidate();}
+    public boolean hasImportedImage(){return importedImage!=null&&!importedImage.isRecycled();}
+    public void rotateImage(float degrees){if(!hasImportedImage())return;imageRotation=(imageRotation+degrees)%360f;scheduleAutosave();invalidate();}
+    public void flipImageHorizontal(){if(!hasImportedImage())return;imageFlipX=!imageFlipX;invalidate();scheduleAutosave();}
+    public void flipImageVertical(){if(!hasImportedImage())return;imageFlipY=!imageFlipY;invalidate();scheduleAutosave();}
+    public void zoomImage(float factor){if(!hasImportedImage())return;imageScale=Math.max(0.2f,Math.min(5f,imageScale*factor));invalidate();scheduleAutosave();}
+    public void fitImageToCanvas(){if(!hasImportedImage())return;imageScale=1f;imageRotation=0;imageFlipX=false;imageFlipY=false;invalidate();scheduleAutosave();}
+    public void cropImageSquare(){if(!hasImportedImage())return;int side=Math.min(importedImage.getWidth(),importedImage.getHeight());int x=(importedImage.getWidth()-side)/2,y=(importedImage.getHeight()-side)/2;Bitmap cropped=Bitmap.createBitmap(importedImage,x,y,side,side);if(importedImage!=cropped)importedImage.recycle();importedImage=cropped;fitImageToCanvas();}
+    public void setImageFilter(int filter){imageFilter=filter;updateImagePaint();invalidate();scheduleAutosave();}
+    public void adjustImageBrightness(float value){imageBrightness=Math.max(-100,Math.min(100,value));updateImagePaint();invalidate();scheduleAutosave();}
+    public void adjustImageContrast(float value){imageContrast=Math.max(0.3f,Math.min(2.5f,value));updateImagePaint();invalidate();scheduleAutosave();}
+    public void adjustImageSaturation(float value){imageSaturation=Math.max(0,Math.min(2.5f,value));updateImagePaint();invalidate();scheduleAutosave();}
+    public void resetImageAdjustments(){imageBrightness=0;imageContrast=1;imageSaturation=1;imageFilter=0;updateImagePaint();invalidate();}
+    private void updateImagePaint(){
+        if(importedImage==null)return;
+        ColorMatrix base=new ColorMatrix();
+        if(imageFilter==1)base.setSaturation(0f);
+        else if(imageFilter==2)base.set(new float[]{0.393f,0.769f,0.189f,0,0,0.349f,0.686f,0.168f,0,0,0.272f,0.534f,0.131f,0,0,0,0,0,1,0});
+        else if(imageFilter==3)base.set(new float[]{-1,0,0,0,255,0,-1,0,0,255,0,0,-1,0,255,0,0,0,1,0});
+        else if(imageFilter==4)base.set(new float[]{1.08f,0,0,0,8,0,1.02f,0,0,4,0,0,0.92f,0,0,0,0,0,1,0});
+        else if(imageFilter==5)base.set(new float[]{0.92f,0,0,0,0,0,1.02f,0,0,0,0,0,1.12f,0,8,0,0,0,1,0});
+        ColorMatrix adjustments=new ColorMatrix();
+        adjustments.setSaturation(imageSaturation);
+        float c=imageContrast,b=imageBrightness;
+        ColorMatrix tone=new ColorMatrix(new float[]{c,0,0,0,b,0,c,0,0,b,0,0,c,0,b,0,0,0,1,0});
+        adjustments.postConcat(tone);
+        base.postConcat(adjustments);
+        imagePaint.setColorFilter(new android.graphics.ColorMatrixColorFilter(base));
+    }
+    private void drawImportedImage(Canvas canvas){
+        if(!hasImportedImage())return;
+        float fit=Math.min((float)getWidth()/importedImage.getWidth(),(float)getHeight()/importedImage.getHeight())*imageScale;
+        float w=importedImage.getWidth()*fit,h=importedImage.getHeight()*fit;
+        int save=canvas.save();
+        canvas.translate(getWidth()/2f,getHeight()/2f);
+        canvas.rotate(imageRotation);
+        canvas.scale(imageFlipX?-1f:1f,imageFlipY?-1f:1f);
+        canvas.drawBitmap(importedImage,null,new RectF(-w/2f,-h/2f,w/2f,h/2f),imagePaint);
+        canvas.restoreToCount(save);
     }
     public void setColor(int c){brushColor=c;eraserActive=false;tool=TOOL_DRAW;invalidate();}
     public void setEraser(){eraserActive=true;tool=TOOL_DRAW;invalidate();}
@@ -101,7 +146,7 @@ public class DrawingView extends View {
     public void setGridSpacing(float dp){gridSpacing=Math.max(12f,Math.min(80f,dp));invalidate();}
     public void duplicateLayer(){int target=(activeLayer+1)%3;ArrayList<Stroke> copy=new ArrayList<>();for(Stroke s:layers.get(activeLayer))copy.add(new Stroke(new Path(s.path),s.paint));layers.get(target).clear();layers.get(target).addAll(copy);activeLayer=target;scheduleAutosave();invalidate();Toast.makeText(getContext(),"Слой скопирован в слой "+(activeLayer+1),Toast.LENGTH_SHORT).show();}
     public void mergeLayerDown(){if(activeLayer==0){Toast.makeText(getContext(),"Ниже нет слоя для объединения",Toast.LENGTH_SHORT).show();return;}ArrayList<Stroke> lower=layers.get(activeLayer-1);lower.addAll(layers.get(activeLayer));layers.get(activeLayer).clear();activeLayer--;scheduleAutosave();invalidate();Toast.makeText(getContext(),"Слои объединены",Toast.LENGTH_SHORT).show();}
-    public void clearAll(){for(ArrayList<Stroke> layer:layers)layer.clear();texts.clear();restoredBitmap=null;scheduleAutosave();invalidate();}
+    public void clearAll(){for(ArrayList<Stroke> layer:layers)layer.clear();texts.clear();restoredBitmap=null;removeImportedImage();scheduleAutosave();invalidate();}
     private Paint makeBrush(){
         Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(eraserActive?paperColor:brushColor);p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(eraserActive?eraserWidth:brushWidth);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
@@ -114,6 +159,7 @@ public class DrawingView extends View {
     private void render(Canvas c){
         c.drawColor(paperColor);
         if(restoredBitmap!=null)c.drawBitmap(restoredBitmap,null,new RectF(0,0,getWidth(),getHeight()),null);
+        drawImportedImage(c);
         for(int li=0;li<layers.size();li++){if(!layerVisible[li])continue;for(Stroke s:layers.get(li)){Paint lp=new Paint(s.paint);lp.setAlpha(lp.getAlpha()*layerOpacity[li]/255);drawWithSymmetry(c,s.path,lp);}}
         if(currentPath!=null&&currentPaint!=null)drawWithSymmetry(c,currentPath,currentPaint);
         if(previewPath!=null&&currentPaint!=null)drawWithSymmetry(c,previewPath,currentPaint);
