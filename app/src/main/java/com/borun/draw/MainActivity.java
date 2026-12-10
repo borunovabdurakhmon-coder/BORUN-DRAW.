@@ -40,6 +40,7 @@ public class MainActivity extends Activity {
         LinearLayout tools2=new LinearLayout(this); tools2.setGravity(Gravity.CENTER); tools2.setPadding(4,0,4,2);
         addTool(tools2,"Кисть: "+brushes[brushMode],v->{brushMode=(brushMode+1)%brushes.length;drawing.setBrushMode(brushMode);((Button)v).setText("Кисть: "+brushes[brushMode]);});
         addTool(tools2,"Слой: 1",v->{layer=(layer+1)%3;drawing.setLayer(layer);((Button)v).setText("Слой: "+(layer+1));});
+        addTool(tools2,"Сохранить",v->drawing.saveToGallery());
         addTool(tools2,"Галерея",v->{try{Intent i=new Intent(Intent.ACTION_VIEW,MediaStore.Images.Media.EXTERNAL_CONTENT_URI);i.setType("image/*");startActivity(i);}catch(Exception e){android.widget.Toast.makeText(this,"Галерея недоступна",android.widget.Toast.LENGTH_SHORT).show();}});
         root.addView(tools2,new LinearLayout.LayoutParams(-1,dp(46)));
         root.addView(drawing,new LinearLayout.LayoutParams(-1,0,1));
