@@ -45,7 +45,7 @@ public class DrawingView extends View {
     private int backgroundIndex=0;
     private boolean showGrid=false,mirrorMode=false,symmetryMode=false;
     private int strokeStyle=0,brushOpacity=255;
-    private float textSize=28f;
+    private float textSize=28f,gridSpacing=32f;
 
     public DrawingView(Context context){
         super(context);setLayerType(View.LAYER_TYPE_SOFTWARE,null);
@@ -72,6 +72,10 @@ public class DrawingView extends View {
     public void setBrushOpacity(int value){brushOpacity=Math.max(0,Math.min(255,value*255/100));}
     public void setTextSize(float value){textSize=value;}
     public void resetZoom(){scale=1f;invalidate();}
+    public void zoomBy(float factor){scale=Math.max(0.5f,Math.min(4f,scale*factor));invalidate();}
+    public void setGridSpacing(float dp){gridSpacing=Math.max(12f,Math.min(80f,dp));invalidate();}
+    public void duplicateLayer(){int target=(activeLayer+1)%3;ArrayList<Stroke> copy=new ArrayList<>();for(Stroke s:layers.get(activeLayer))copy.add(new Stroke(new Path(s.path),s.paint));layers.get(target).clear();layers.get(target).addAll(copy);activeLayer=target;scheduleAutosave();invalidate();Toast.makeText(getContext(),"Слой скопирован в слой "+(activeLayer+1),Toast.LENGTH_SHORT).show();}
+    public void mergeLayerDown(){if(activeLayer==0){Toast.makeText(getContext(),"Ниже нет слоя для объединения",Toast.LENGTH_SHORT).show();return;}ArrayList<Stroke> lower=layers.get(activeLayer-1);lower.addAll(layers.get(activeLayer));layers.get(activeLayer).clear();activeLayer--;scheduleAutosave();invalidate();Toast.makeText(getContext(),"Слои объединены",Toast.LENGTH_SHORT).show();}
     public void clearAll(){for(ArrayList<Stroke> layer:layers)layer.clear();texts.clear();restoredBitmap=null;scheduleAutosave();invalidate();}
     private Paint makeBrush(){
         Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(eraserActive?paperColor:brushColor);p.setStyle(Paint.Style.STROKE);
@@ -91,7 +95,7 @@ public class DrawingView extends View {
         for(TextItem t:texts)c.drawText(t.text,t.x,t.y,t.paint);
         if(showGrid){Paint grid=new Paint(Paint.ANTI_ALIAS_FLAG);grid.setColor(paperColor==Color.BLACK?0xff555555:0xffc3c8d2);grid.setStrokeWidth(1);grid.setAlpha(100);float step=dpGrid();for(float x=0;x<getWidth();x+=step)c.drawLine(x,0,x,getHeight(),grid);for(float y=0;y<getHeight();y+=step)c.drawLine(0,y,getWidth(),y,grid);}
     }
-    private float dpGrid(){return 32f*getResources().getDisplayMetrics().density;}
+    private float dpGrid(){return gridSpacing*getResources().getDisplayMetrics().density;}
     private void drawWithSymmetry(Canvas c,Path path,Paint paint){
         c.drawPath(path,paint);
         if(mirrorMode||symmetryMode){int s=c.save();c.scale(-1,1,getWidth()/2f,0);c.drawPath(path,paint);c.restoreToCount(s);}
