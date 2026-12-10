@@ -154,7 +154,7 @@ public class MainActivity extends Activity {
         if(menu.equals("Файл")) items=new String[]{"Открыть галерею","Сохранить в галерею","Экспорт PNG и JPG","Поделиться рисунком"};
         else if(menu.equals("Правка")) items=new String[]{"Отменить действие","Очистить текущий слой","Очистить все слои"};
         else if(menu.equals("Вид")) items=new String[]{"Показать / скрыть сетку","Сбросить масштаб","Выбрать цвет фона"};
-        else items=new String[]{"Переименовать проект","Новый холст","Полноэкранный режим","Свой цвет","Дублировать слой","Объединить слой вниз","Очистить текущий слой","Увеличить масштаб","Уменьшить масштаб","Размер сетки"};
+        else items=new String[]{"Переименовать проект","Новый холст","Полноэкранный режим","Свой цвет","Дублировать слой","Объединить слой вниз","Очистить текущий слой","Увеличить масштаб","Уменьшить масштаб","Размер сетки","Повторить действие","Создать пустой слой","Показать / скрыть слой","Заблокировать / разблокировать слой","Переименовать слой","Переместить слой вверх","Переместить слой вниз","Объединить все слои","Прозрачность слоя","Удалить весь текст","Размер текста","Выбрать кисть","Выбрать фигуру","Сбросить настройки кисти","Поменять основной и фоновый цвета","Масштаб 50%","Масштаб 100%","Масштаб 150%","Масштаб 200%","Показать / скрыть линейки","Показать / скрыть рамку холста","Изменить цвет сетки","Информация о холсте","Включить / выключить сетку","Зеркальное рисование","Симметричное рисование","Стиль линии","Цвет фона","Экспорт JPG с качеством","Сохранить PNG"};
         new AlertDialog.Builder(this).setTitle(menu).setItems(items,(d,w)->{
             if(menu.equals("Файл")){if(w==0)openGallery();else if(w==1)drawing.saveToGallery();else if(w==2)drawing.exportBoth();else drawing.shareImage();}
             else if(menu.equals("Правка")){if(w==0)drawing.undo();else if(w==1)drawing.clear();else new AlertDialog.Builder(this).setTitle("Очистить все слои?").setMessage("Это удалит рисунки со всех слоёв.").setNegativeButton("Отмена",null).setPositiveButton("Очистить",(a,b)->drawing.clearAll()).show();}
@@ -168,7 +168,8 @@ public class MainActivity extends Activity {
             else if(w==6)new AlertDialog.Builder(this).setTitle("Очистить слой?").setMessage("Содержимое выбранного слоя будет удалено.").setNegativeButton("Отмена",null).setPositiveButton("Очистить",(a,b)->drawing.clear()).show();
             else if(w==7)drawing.zoomBy(1.2f);
             else if(w==8)drawing.zoomBy(0.83f);
-            else showGridSpacingDialog();
+            else if(w==9)showGridSpacingDialog();
+            else handleExtraFeature(w-10);
         }).show();
     }
 
@@ -208,6 +209,58 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Размер сетки").setItems(sizes,(d,w)->drawing.setGridSpacing(values[w])).show();
     }
 
+
+    private void handleExtraFeature(int n){
+        switch(n){
+            case 0: drawing.redo(); break;
+            case 1: drawing.startBlankLayer(); layer=(layer+1)%3; break;
+            case 2: drawing.toggleActiveLayerVisibility(); break;
+            case 3: drawing.toggleActiveLayerLock(); break;
+            case 4: showRenameLayerDialog(); break;
+            case 5: drawing.moveActiveLayer(1); layer=(layer+1)%3; break;
+            case 6: drawing.moveActiveLayer(-1); layer=(layer+2)%3; break;
+            case 7: new AlertDialog.Builder(this).setTitle("Объединить все слои?").setMessage("Все рисунки будут собраны в первом слое.").setNegativeButton("Отмена",null).setPositiveButton("Объединить",(d,w)->{drawing.mergeAllLayers();layer=0;}).show(); break;
+            case 8: showLayerOpacityDialog(); break;
+            case 9: new AlertDialog.Builder(this).setTitle("Удалить весь текст?").setNegativeButton("Отмена",null).setPositiveButton("Удалить",(d,w)->drawing.clearTexts()).show(); break;
+            case 10: showTextSizeDialog(); break;
+            case 11: new AlertDialog.Builder(this).setTitle("Выбрать кисть").setItems(brushes,(d,w)->{brushMode=w;drawing.setBrushSelection(w);}).show(); break;
+            case 12: new AlertDialog.Builder(this).setTitle("Выбрать фигуру").setItems(shapes,(d,w)->{shapeMode=w;drawing.setShapeSelection(w);}).show(); break;
+            case 13: drawing.resetBrushSettings(); brushMode=0; Toast.makeText(this,"Настройки кисти сброшены",Toast.LENGTH_SHORT).show(); break;
+            case 14: drawing.swapColors(); break;
+            case 15: drawing.zoomPreset(0.5f); break;
+            case 16: drawing.zoomPreset(1f); break;
+            case 17: drawing.zoomPreset(1.5f); break;
+            case 18: drawing.zoomPreset(2f); break;
+            case 19: drawing.toggleRulers(); break;
+            case 20: drawing.toggleCanvasBorder(); break;
+            case 21: drawing.toggleGridColor(); break;
+            case 22: new AlertDialog.Builder(this).setTitle("Информация о холсте").setMessage(drawing.canvasInfo()).setPositiveButton("ОК",null).show(); break;
+            case 23: drawing.toggleGrid(); break;
+            case 24: drawing.toggleMirror(); break;
+            case 25: drawing.toggleSymmetry(); break;
+            case 26: drawing.cycleStrokeStyle(); break;
+            case 27: showBackgroundDialog(); break;
+            case 28: showJpegQualityDialog(); break;
+            case 29: drawing.saveToGallery(); break;
+        }
+    }
+    private void showRenameLayerDialog(){
+        EditText input=new EditText(this);input.setSingleLine(true);input.setText(drawing.getActiveLayerName());
+        new AlertDialog.Builder(this).setTitle("Название слоя").setView(input).setNegativeButton("Отмена",null)
+            .setPositiveButton("Сохранить",(d,w)->drawing.renameActiveLayer(input.getText().toString())).show();
+    }
+    private void showLayerOpacityDialog(){
+        SeekBar bar=new SeekBar(this);bar.setMax(100);bar.setProgress(100);
+        new AlertDialog.Builder(this).setTitle("Прозрачность активного слоя").setView(bar)
+            .setNegativeButton("Отмена",null).setPositiveButton("Применить",(d,w)->drawing.setLayerOpacity(bar.getProgress())).show();
+    }
+    private void showJpegQualityDialog(){
+        SeekBar bar=new SeekBar(this);bar.setMax(60);bar.setProgress(52);
+        TextView hint=new TextView(this);hint.setText("Качество JPG: 40–100%");
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(18),dp(8),dp(18),dp(4));box.addView(hint);box.addView(bar);
+        new AlertDialog.Builder(this).setTitle("Экспорт JPG").setView(box).setNegativeButton("Отмена",null)
+            .setPositiveButton("Экспорт",(d,w)->drawing.exportJpeg(bar.getProgress()+40)).show();
+    }
     private void openGallery(){
         try{Intent i=new Intent(Intent.ACTION_VIEW,MediaStore.Images.Media.EXTERNAL_CONTENT_URI);i.setType("image/*");startActivity(i);}
         catch(Exception e){Toast.makeText(this,"Галерея недоступна",Toast.LENGTH_SHORT).show();}
