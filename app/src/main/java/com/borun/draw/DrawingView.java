@@ -56,6 +56,7 @@ public class DrawingView extends View {
     private boolean showGrid=false,mirrorMode=false,symmetryMode=false,showRulers=false,showCanvasBorder=true,alternateGrid=false;
     private int strokeStyle=0,brushOpacity=255;
     private float textSize=28f,gridSpacing=32f;
+    private boolean squareBrushCap=false;
 
     public DrawingView(Context context){
         super(context);setLayerType(View.LAYER_TYPE_SOFTWARE,null);
@@ -125,8 +126,9 @@ public class DrawingView extends View {
     public void toggleCanvasBorder(){showCanvasBorder=!showCanvasBorder;invalidate();}
     public void toggleGridColor(){alternateGrid=!alternateGrid;invalidate();}
     public void swapColors(){int c=brushColor;brushColor=paperColor;paperColor=c;invalidate();}
-    public void resetBrushSettings(){brushWidth=9;eraserWidth=30;brushOpacity=255;brushMode=0;strokeStyle=0;eraserActive=false;tool=TOOL_DRAW;invalidate();}
-    public void cycleBrushCap(){if(currentPaint==null)currentPaint=makeBrush();currentPaint.setStrokeCap(currentPaint.getStrokeCap()==Paint.Cap.ROUND?Paint.Cap.SQUARE:Paint.Cap.ROUND);}
+    public void resetBrushSettings(){brushWidth=9;eraserWidth=30;brushOpacity=255;brushMode=0;strokeStyle=0;squareBrushCap=false;eraserActive=false;tool=TOOL_DRAW;invalidate();}
+    public void cycleBrushCap(){squareBrushCap=!squareBrushCap;invalidate();Toast.makeText(getContext(),squareBrushCap?"Квадратный кончик кисти":"Круглый кончик кисти",Toast.LENGTH_SHORT).show();}
+    public void setPaperColor(int color){paperColor=color;invalidate();scheduleAutosave();}
     public void zoomPreset(float value){scale=Math.max(0.5f,Math.min(4f,value));invalidate();}
     public String canvasInfo(){return "Размер холста: "+getWidth()+" × "+getHeight()+" px\\nМасштаб: "+Math.round(scale*100)+"%\\nАктивный слой: "+layerNames[activeLayer]+"\\nСлои: 3";}
     public void startBlankLayer(){int target=(activeLayer+1)%3;layers.get(target).clear();layerVisible[target]=true;layerLocked[target]=false;activeLayer=target;invalidate();scheduleAutosave();}
@@ -150,7 +152,7 @@ public class DrawingView extends View {
     public void clearAll(){for(ArrayList<Stroke> layer:layers)layer.clear();texts.clear();restoredBitmap=null;removeImportedImage();scheduleAutosave();invalidate();}
     private Paint makeBrush(){
         Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(eraserActive?paperColor:brushColor);p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(eraserActive?eraserWidth:brushWidth);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
+        p.setStrokeWidth(eraserActive?eraserWidth:brushWidth);p.setStrokeCap(squareBrushCap?Paint.Cap.SQUARE:Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
         if(!eraserActive){p.setAlpha(brushMode==1?Math.min(110,brushOpacity):brushOpacity);}
         if(!eraserActive&&brushMode==2){p.setColor(0xff00e5ff);p.setAlpha(brushOpacity);p.setShadowLayer(14,0,0,0xff00e5ff);}
         if(strokeStyle==1)p.setPathEffect(new android.graphics.DashPathEffect(new float[]{18,10},0));
@@ -208,7 +210,10 @@ public class DrawingView extends View {
         else if(shapeMode==4){p.moveTo((l+r)/2f,t);p.lineTo(r,b);p.lineTo(l,b);p.close();}
         else if(shapeMode==5){float cx=(l+r)/2f,cy=(t+b)/2f,rx=(r-l)/2f,ry=(b-t)/2f;for(int i=0;i<10;i++){double a=-Math.PI/2+i*Math.PI/5;float radius=i%2==0?1f:0.42f;float px=cx+(float)Math.cos(a)*rx*radius,py=cy+(float)Math.sin(a)*ry*radius;if(i==0)p.moveTo(px,py);else p.lineTo(px,py);}p.close();}
         else if(shapeMode==6){float w=r-l,h=b-t;p.moveTo((l+r)/2f,b);p.cubicTo(l+h*0.25f,t+h*0.72f,l-w*0.08f,t+h*0.28f,l+w*0.2f,t+h*0.12f);p.cubicTo(l+w*0.38f,t-h*0.08f,(l+r)/2f,t+h*0.08f,(l+r)/2f,t+h*0.28f);p.cubicTo((l+r)/2f,t+h*0.08f,r-w*0.38f,t-h*0.08f,r-w*0.2f,t+h*0.12f);p.cubicTo(r+w*0.08f,t+h*0.28f,r,t+h*0.72f,(l+r)/2f,b);p.close();}
-        else {p.addRoundRect(new RectF(l,t,r,b),18,18,Path.Direction.CW);}
+        else if(shapeMode==7){p.addRoundRect(new RectF(l,t,r,b),18,18,Path.Direction.CW);}
+        else if(shapeMode==8||shapeMode==9){int sides=shapeMode==8?5:6;float cx=(l+r)/2f,cy=(t+b)/2f,rx=(r-l)/2f,ry=(b-t)/2f;for(int i=0;i<sides;i++){double a=-Math.PI/2+i*2*Math.PI/sides;float px=cx+(float)Math.cos(a)*rx,py=cy+(float)Math.sin(a)*ry;if(i==0)p.moveTo(px,py);else p.lineTo(px,py);}p.close();}
+        else if(shapeMode==10){p.moveTo((l+r)/2f,t);p.lineTo(r,(t+b)/2f);p.lineTo((l+r)/2f,b);p.lineTo(l,(t+b)/2f);p.close();}
+        else if(shapeMode==11){float cx=(l+r)/2f,cy=(t+b)/2f,thick=Math.min(r-l,b-t)*0.28f;p.addRect(cx-thick/2,t,cx+thick/2,b,Path.Direction.CW);p.addRect(l,cy-thick/2,r,cy+thick/2,Path.Direction.CW);}
         return p;
     }
     private void pickColor(float x,float y){
