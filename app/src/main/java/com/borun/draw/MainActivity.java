@@ -116,6 +116,7 @@ public class MainActivity extends Activity {
         addDockButton(actions,"Галерея",v->openGallery());
         addDockButton(actions,"Экспорт",v->drawing.exportBoth());
         addDockButton(actions,"Поделиться",v->drawing.shareImage());
+        addDockButton(actions,"Очистить все слои",v->confirmClearAllLayers());
         addDockButton(actions,"Фон",v->showBackgroundDialog());
         addDockButton(actions,"Масштаб 100%",v->drawing.resetZoom());
         root.addView(horizontal(actions),new LinearLayout.LayoutParams(-1,dp(40)));
@@ -163,6 +164,10 @@ public class MainActivity extends Activity {
     }
     private void pickImage(){Intent i=new Intent(Intent.ACTION_GET_CONTENT);i.setType("image/*");startActivityForResult(Intent.createChooser(i,"Выбрать изображение"),PICK_IMAGE_REQUEST);}
 
+    private void confirmClearAllLayers(){
+        new AlertDialog.Builder(this).setTitle("Удалить всё со всех слоёв?").setMessage("Будут удалены все рисунки, текст и добавленное фото. Это действие нельзя отменить.").setNegativeButton("Отмена",null).setPositiveButton("Удалить всё",(dialog,which)->{drawing.clearAll();layer=0;drawing.setLayer(0);Toast.makeText(this,"Все слои очищены",Toast.LENGTH_SHORT).show();}).show();
+    }
+
     private void showMenu(String menu) {
         String[] items;
         if(menu.equals("Файл")) items=new String[]{"Открыть галерею","Сохранить в галерею","Экспорт PNG и JPG","Поделиться рисунком"};
@@ -171,7 +176,7 @@ public class MainActivity extends Activity {
         else items=new String[]{"Переименовать проект","Новый холст","Полноэкранный режим","Свой цвет","Дублировать слой","Объединить слой вниз","Очистить текущий слой","Увеличить масштаб","Уменьшить масштаб","Размер сетки","Повторить действие","Создать пустой слой","Показать / скрыть слой","Заблокировать / разблокировать слой","Переименовать слой","Переместить слой вверх","Переместить слой вниз","Объединить все слои","Прозрачность слоя","Удалить весь текст","Размер текста","Выбрать кисть","Выбрать фигуру","Сбросить настройки кисти","Поменять основной и фоновый цвета","Масштаб 50%","Масштаб 100%","Масштаб 150%","Масштаб 200%","Показать / скрыть линейки","Показать / скрыть рамку холста","Изменить цвет сетки","Информация о холсте","Включить / выключить сетку","Зеркальное рисование","Симметричное рисование","Стиль линии","Цвет фона","Экспорт JPG с качеством","Сохранить PNG","Популярные инструменты"};
         new AlertDialog.Builder(this).setTitle(menu).setItems(items,(d,w)->{
             if(menu.equals("Файл")){if(w==0)openGallery();else if(w==1)drawing.saveToGallery();else if(w==2)drawing.exportBoth();else drawing.shareImage();}
-            else if(menu.equals("Правка")){if(w==0)drawing.undo();else if(w==1)drawing.clear();else new AlertDialog.Builder(this).setTitle("Очистить все слои?").setMessage("Это удалит рисунки со всех слоёв.").setNegativeButton("Отмена",null).setPositiveButton("Очистить",(a,b)->drawing.clearAll()).show();}
+            else if(menu.equals("Правка")){if(w==0)drawing.undo();else if(w==1)drawing.clear();else confirmClearAllLayers();}
             else if(menu.equals("Вид")){if(w==0)drawing.toggleGrid();else if(w==1)drawing.resetZoom();else showBackgroundDialog();}
             else if(w==0)renameProject();
             else if(w==1)new AlertDialog.Builder(this).setTitle("Создать новый холст?").setMessage("Текущий рисунок будет очищен.").setNegativeButton("Отмена",null).setPositiveButton("Создать",(a,b)->{drawing.clearAll();projectTitle.setText("Новый рисунок");}).show();
