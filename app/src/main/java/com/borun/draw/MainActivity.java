@@ -26,7 +26,7 @@ public class MainActivity extends Activity {
     private boolean fullscreen=false;
     private int brushMode=0, layer=0, shapeMode=0;
     private final String[] brushes={"Карандаш","Маркер","Неон"};
-    private final String[] shapes={"Линия","Прямоугольник","Круг","Стрелка","Треугольник","Звезда","Сердце","Скруглённый прямоугольник"};
+    private final String[] shapes={"Линия","Прямоугольник","Круг","Стрелка","Треугольник","Звезда","Сердце","Скруглённый прямоугольник","Пятиугольник","Шестиугольник","Ромб","Крест"};
     private final int panel=Color.rgb(28,32,42), accent=0xff4c8dff, muted=0xff9ba7ba;
     private static final int PICK_IMAGE_REQUEST=710;
 
@@ -171,7 +171,7 @@ public class MainActivity extends Activity {
 
 
     private void showSettingsDialog(){
-        String[] groups={"1. Проект и файлы","2. Инструменты рисования","3. Слои","4. Фото и эффекты","5. Холст и отображение","6. Масштаб и экран","7. Текст, история и информация"};
+        String[] groups={"1. Проект и файлы","2. Инструменты рисования","3. Слои","4. Фото и эффекты","5. Холст и отображение","6. Масштаб и экран","7. Текст, история и информация","8. Новые инструменты"};
         new AlertDialog.Builder(this).setTitle("⚙ Настройки BORUN DRAW")
             .setItems(groups,(d,w)->showSettingsGroup(w)).show();
     }
@@ -184,7 +184,8 @@ public class MainActivity extends Activity {
             case 3: items=new String[]{"Добавить фото","Удалить добавленное фото","Повернуть фото влево","Повернуть фото вправо","Отразить фото по горизонтали","Отразить фото по вертикали","Обрезать фото квадратом","Вписать фото в холст","Увеличить фото","Уменьшить фото","Фильтр: оригинал","Фильтр: чёрно-белый","Фильтр: сепия","Фильтр: негатив","Фильтр: винтаж","Фильтр: холодный","Яркость +25","Яркость −25","Контрастность +","Контрастность −","Насыщенность +","Насыщенность −","Сбросить эффекты фото"}; break;
             case 4: items=new String[]{"Выбрать цвет фона","Сетка: включить / выключить","Размер сетки","Цвет сетки","Зеркальное рисование","Симметричное рисование","Линейки","Рамка холста"}; break;
             case 5: items=new String[]{"Увеличить масштаб","Уменьшить масштаб","Масштаб 50%","Масштаб 100%","Масштаб 150%","Масштаб 200%","Сбросить масштаб","Полноэкранный режим"}; break;
-            default: items=new String[]{"Отменить действие","Повторить действие","Удалить весь текст","Размер текста","Информация о холсте"}; break;
+            case 6: items=new String[]{"Отменить действие","Повторить действие","Удалить весь текст","Размер текста","Информация о холсте"}; break;
+            default: items=new String[]{"Пятиугольник","Шестиугольник","Ромб","Крест","Прозрачность кисти","Форма кончика кисти","Выбрать фон холста","Свой цвет фона","Повернуть фото на 180°","Сбросить положение фото","Сбросить настройки кисти","Сохранить PNG"}; break;
         }
         new AlertDialog.Builder(this).setTitle(groupsTitle(group)).setItems(items,(d,w)->runSettingsAction(group,w)).setNegativeButton("Назад",(d,w)->showSettingsDialog()).show();
     }
@@ -204,10 +205,37 @@ public class MainActivity extends Activity {
             switch(n){case 0:showBackgroundDialog();break;case 1:drawing.toggleGrid();break;case 2:showGridSpacingDialog();break;case 3:drawing.toggleGridColor();break;case 4:drawing.toggleMirror();break;case 5:drawing.toggleSymmetry();break;case 6:drawing.toggleRulers();break;case 7:drawing.toggleCanvasBorder();break;}
         }else if(g==5){
             switch(n){case 0:drawing.zoomBy(1.2f);break;case 1:drawing.zoomBy(0.83f);break;case 2:drawing.zoomPreset(0.5f);break;case 3:drawing.zoomPreset(1f);break;case 4:drawing.zoomPreset(1.5f);break;case 5:drawing.zoomPreset(2f);break;case 6:drawing.resetZoom();break;case 7:toggleFullscreen();break;}
-        }else{
+        }else if(g==6){
             switch(n){case 0:drawing.undo();break;case 1:drawing.redo();break;case 2:drawing.clearTexts();break;case 3:showTextSizeDialog();break;case 4:new AlertDialog.Builder(this).setTitle("Информация о холсте").setMessage(drawing.canvasInfo()).setPositiveButton("ОК",null).show();break;}
+        }else{
+            switch(n){case 0:case 1:case 2:case 3:shapeMode=8+n;drawing.setShapeMode(shapeMode);break;case 4:showBrushOpacityDialog();break;case 5:drawing.cycleBrushCap();break;case 6:showBackgroundPresetsDialog();break;case 7:showCustomBackgroundDialog();break;case 8:drawing.rotateImage(180);break;case 9:drawing.fitImageToCanvas();break;case 10:drawing.resetBrushSettings();brushMode=0;break;case 11:drawing.saveToGallery();break;}
         }
     }
+
+    private void showBrushOpacityDialog(){
+        SeekBar bar=new SeekBar(this);bar.setMax(100);bar.setProgress(100);
+        new AlertDialog.Builder(this).setTitle("Прозрачность кисти")
+            .setMessage("Выбери значение от 0 до 100%")
+            .setView(bar).setNegativeButton("Отмена",null)
+            .setPositiveButton("Применить",(d,w)->drawing.setBrushOpacity(bar.getProgress())).show();
+    }
+    private void showBackgroundPresetsDialog(){
+        String[] names={"Тёмный","Белый","Чёрный","Светло-голубой","Кремовый","Светло-зелёный"};
+        new AlertDialog.Builder(this).setTitle("Фон холста").setItems(names,(d,w)->drawing.setBackgroundPreset(w)).show();
+    }
+    private void showCustomBackgroundDialog(){
+        LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
+        SeekBar red=new SeekBar(this),green=new SeekBar(this),blue=new SeekBar(this);
+        red.setMax(255);green.setMax(255);blue.setMax(255);
+        red.setProgress(28);green.setProgress(32);blue.setProgress(42);
+        box.addView(sectionLabel("КРАСНЫЙ"));box.addView(red);
+        box.addView(sectionLabel("ЗЕЛЁНЫЙ"));box.addView(green);
+        box.addView(sectionLabel("СИНИЙ"));box.addView(blue);
+        new AlertDialog.Builder(this).setTitle("Свой цвет фона").setView(box)
+            .setNegativeButton("Отмена",null)
+            .setPositiveButton("Применить",(d,w)->drawing.setPaperColor(Color.rgb(red.getProgress(),green.getProgress(),blue.getProgress()))).show();
+    }
+
     private void showBrushSizeDialog(boolean eraser){
         SeekBar bar=new SeekBar(this);bar.setMax(59);bar.setProgress(eraser?29:8);
         new AlertDialog.Builder(this).setTitle(eraser?"Размер ластика":"Размер кисти").setView(bar)
