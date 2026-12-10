@@ -50,6 +50,7 @@ public class MainActivity extends Activity {
         addHeaderButton(header,"Файл",v->showMenu("Файл"));
         addHeaderButton(header,"Правка",v->showMenu("Правка"));
         addHeaderButton(header,"Вид",v->showMenu("Вид"));
+        addHeaderButton(header,"⚙ Настройки",v->showSettingsDialog());
         addHeaderButton(header,"⋮",v->showMenu("Ещё"));
         root.addView(header,new LinearLayout.LayoutParams(-1,dp(48)));
 
@@ -166,6 +167,51 @@ public class MainActivity extends Activity {
 
     private void confirmClearAllLayers(){
         new AlertDialog.Builder(this).setTitle("Удалить всё со всех слоёв?").setMessage("Будут удалены все рисунки, текст и добавленное фото. Это действие нельзя отменить.").setNegativeButton("Отмена",null).setPositiveButton("Удалить всё",(dialog,which)->{drawing.clearAll();layer=0;drawing.setLayer(0);Toast.makeText(this,"Все слои очищены",Toast.LENGTH_SHORT).show();}).show();
+    }
+
+
+    private void showSettingsDialog(){
+        String[] groups={"1. Проект и файлы","2. Инструменты рисования","3. Слои","4. Фото и эффекты","5. Холст и отображение","6. Масштаб и экран","7. Текст, история и информация"};
+        new AlertDialog.Builder(this).setTitle("⚙ Настройки BORUN DRAW")
+            .setItems(groups,(d,w)->showSettingsGroup(w)).show();
+    }
+    private void showSettingsGroup(int group){
+        String[] items;
+        switch(group){
+            case 0: items=new String[]{"Переименовать проект","Создать новый холст","Открыть галерею","Сохранить PNG в галерею","Экспорт PNG и JPG","Экспорт JPG с качеством","Поделиться рисунком"}; break;
+            case 1: items=new String[]{"Карандаш","Маркер","Неоновая кисть","Ластик","Заливка","Пипетка","Добавить текст","Выбрать фигуру","Размер кисти","Размер ластика","Прозрачность кисти","Стиль линии","Поменять основной и фоновый цвета","Сбросить настройки кисти"}; break;
+            case 2: items=new String[]{"Выбрать слой 1","Выбрать слой 2","Выбрать слой 3","Создать пустой слой","Дублировать слой","Показать / скрыть слой","Заблокировать / разблокировать слой","Переименовать слой","Переместить слой вверх","Переместить слой вниз","Прозрачность слоя","Объединить слой вниз","Объединить все слои","Очистить текущий слой","Очистить все слои"}; break;
+            case 3: items=new String[]{"Добавить фото","Удалить добавленное фото","Повернуть фото влево","Повернуть фото вправо","Отразить фото по горизонтали","Отразить фото по вертикали","Обрезать фото квадратом","Вписать фото в холст","Увеличить фото","Уменьшить фото","Фильтр: оригинал","Фильтр: чёрно-белый","Фильтр: сепия","Фильтр: негатив","Фильтр: винтаж","Фильтр: холодный","Яркость +25","Яркость −25","Контрастность +","Контрастность −","Насыщенность +","Насыщенность −","Сбросить эффекты фото"}; break;
+            case 4: items=new String[]{"Выбрать цвет фона","Сетка: включить / выключить","Размер сетки","Цвет сетки","Зеркальное рисование","Симметричное рисование","Линейки","Рамка холста"}; break;
+            case 5: items=new String[]{"Увеличить масштаб","Уменьшить масштаб","Масштаб 50%","Масштаб 100%","Масштаб 150%","Масштаб 200%","Сбросить масштаб","Полноэкранный режим"}; break;
+            default: items=new String[]{"Отменить действие","Повторить действие","Удалить весь текст","Размер текста","Информация о холсте"}; break;
+        }
+        new AlertDialog.Builder(this).setTitle(groupsTitle(group)).setItems(items,(d,w)->runSettingsAction(group,w)).setNegativeButton("Назад",(d,w)->showSettingsDialog()).show();
+    }
+    private String groupsTitle(int group){
+        return new String[]{"Проект и файлы","Инструменты рисования","Слои","Фото и эффекты","Холст и отображение","Масштаб и экран","Текст, история и информация"}[group];
+    }
+    private void runSettingsAction(int g,int n){
+        if(g==0){
+            switch(n){case 0:renameProject();break;case 1:new AlertDialog.Builder(this).setTitle("Новый холст?").setMessage("Текущий рисунок будет очищен.").setNegativeButton("Отмена",null).setPositiveButton("Создать",(a,b)->{drawing.clearAll();layer=0;drawing.setLayer(0);projectTitle.setText("Новый рисунок");}).show();break;case 2:openGallery();break;case 3:drawing.saveToGallery();break;case 4:drawing.exportBoth();break;case 5:showJpegQualityDialog();break;case 6:drawing.shareImage();break;}
+        }else if(g==1){
+            switch(n){case 0:brushMode=0;drawing.setBrushMode(0);break;case 1:brushMode=1;drawing.setBrushMode(1);break;case 2:brushMode=2;drawing.setBrushMode(2);break;case 3:drawing.setEraser();break;case 4:drawing.setTool(DrawingView.TOOL_FILL);break;case 5:drawing.setTool(DrawingView.TOOL_PICKER);break;case 6:showTextDialog();break;case 7:new AlertDialog.Builder(this).setTitle("Выбрать фигуру").setItems(shapes,(a,b)->{shapeMode=b;drawing.setShapeMode(b);}).show();break;case 8:showBrushSizeDialog(false);break;case 9:showBrushSizeDialog(true);break;case 10:showOpacityDialog();break;case 11:drawing.cycleStrokeStyle();break;case 12:drawing.swapColors();break;case 13:drawing.resetBrushSettings();brushMode=0;break;}
+        }else if(g==2){
+            switch(n){case 0:layer=0;drawing.setLayer(0);break;case 1:layer=1;drawing.setLayer(1);break;case 2:layer=2;drawing.setLayer(2);break;case 3:drawing.startBlankLayer();layer=(layer+1)%3;break;case 4:drawing.duplicateLayer();break;case 5:drawing.toggleActiveLayerVisibility();break;case 6:drawing.toggleActiveLayerLock();break;case 7:showRenameLayerDialog();break;case 8:drawing.moveActiveLayer(1);layer=(layer+1)%3;break;case 9:drawing.moveActiveLayer(-1);layer=(layer+2)%3;break;case 10:showLayerOpacityDialog();break;case 11:drawing.mergeLayerDown();break;case 12:new AlertDialog.Builder(this).setTitle("Объединить все слои?").setNegativeButton("Отмена",null).setPositiveButton("Объединить",(a,b)->{drawing.mergeAllLayers();layer=0;}).show();break;case 13:new AlertDialog.Builder(this).setTitle("Очистить текущий слой?").setNegativeButton("Отмена",null).setPositiveButton("Очистить",(a,b)->drawing.clear()).show();break;case 14:confirmClearAllLayers();break;}
+        }else if(g==3){
+            switch(n){case 0:pickImage();break;case 1:drawing.removeImportedImage();break;case 2:drawing.rotateImage(-90);break;case 3:drawing.rotateImage(90);break;case 4:drawing.flipImageHorizontal();break;case 5:drawing.flipImageVertical();break;case 6:drawing.cropImageSquare();break;case 7:drawing.fitImageToCanvas();break;case 8:drawing.zoomImage(1.15f);break;case 9:drawing.zoomImage(0.87f);break;case 10:drawing.setImageFilter(0);break;case 11:drawing.setImageFilter(1);break;case 12:drawing.setImageFilter(2);break;case 13:drawing.setImageFilter(3);break;case 14:drawing.setImageFilter(4);break;case 15:drawing.setImageFilter(5);break;case 16:drawing.adjustImageBrightness(25);break;case 17:drawing.adjustImageBrightness(-25);break;case 18:drawing.adjustImageContrast(1.25f);break;case 19:drawing.adjustImageContrast(0.8f);break;case 20:drawing.adjustImageSaturation(1.25f);break;case 21:drawing.adjustImageSaturation(0.75f);break;case 22:drawing.resetImageAdjustments();break;}
+        }else if(g==4){
+            switch(n){case 0:showBackgroundDialog();break;case 1:drawing.toggleGrid();break;case 2:showGridSpacingDialog();break;case 3:drawing.toggleGridColor();break;case 4:drawing.toggleMirror();break;case 5:drawing.toggleSymmetry();break;case 6:drawing.toggleRulers();break;case 7:drawing.toggleCanvasBorder();break;}
+        }else if(g==5){
+            switch(n){case 0:drawing.zoomBy(1.2f);break;case 1:drawing.zoomBy(0.83f);break;case 2:drawing.zoomPreset(0.5f);break;case 3:drawing.zoomPreset(1f);break;case 4:drawing.zoomPreset(1.5f);break;case 5:drawing.zoomPreset(2f);break;case 6:drawing.resetZoom();break;case 7:toggleFullscreen();break;}
+        }else{
+            switch(n){case 0:drawing.undo();break;case 1:drawing.redo();break;case 2:drawing.clearTexts();break;case 3:showTextSizeDialog();break;case 4:new AlertDialog.Builder(this).setTitle("Информация о холсте").setMessage(drawing.canvasInfo()).setPositiveButton("ОК",null).show();break;}
+        }
+    }
+    private void showBrushSizeDialog(boolean eraser){
+        SeekBar bar=new SeekBar(this);bar.setMax(59);bar.setProgress(eraser?29:8);
+        new AlertDialog.Builder(this).setTitle(eraser?"Размер ластика":"Размер кисти").setView(bar)
+            .setNegativeButton("Отмена",null).setPositiveButton("Применить",(d,w)->{if(eraser)drawing.setEraserSize(bar.getProgress()+1);else drawing.setBrushSize(bar.getProgress()+1);}).show();
     }
 
     private void showMenu(String menu) {
