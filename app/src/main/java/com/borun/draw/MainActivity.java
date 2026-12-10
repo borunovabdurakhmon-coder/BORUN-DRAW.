@@ -10,87 +10,166 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
 public class MainActivity extends Activity {
     private DrawingView drawing;
     private int brushMode=0, layer=0, shapeMode=0;
     private final String[] brushes={"Карандаш","Маркер","Неон"};
     private final String[] shapes={"Линия","Прямоугольник","Круг","Стрелка"};
+    private final int panel=Color.rgb(28,32,42), accent=0xff4c8dff, muted=0xff9ba7ba;
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setStatusBarColor(Color.rgb(15,17,23));
-        getWindow().setNavigationBarColor(Color.rgb(15,17,23));
+        getWindow().setStatusBarColor(0xff11151d);
+        getWindow().setNavigationBarColor(0xff11151d);
+
         LinearLayout root=new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(15,17,23));
+        root.setBackgroundColor(0xff11151d);
+
+        LinearLayout header=new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(12),0,dp(8),0);
+        header.setBackgroundColor(0xff191e28);
         TextView title=new TextView(this);
         title.setText("✦  BORUN DRAW");
-        title.setTextColor(Color.WHITE); title.setTextSize(21);
-        title.setGravity(Gravity.CENTER_VERTICAL); title.setPadding(18,12,12,8);
-        title.setTypeface(null,1);
-        root.addView(title,new LinearLayout.LayoutParams(-1,dp(48)));
+        title.setTextColor(Color.WHITE); title.setTextSize(18); title.setTypeface(null,1);
+        header.addView(title,new LinearLayout.LayoutParams(0,dp(48),1));
+        addHeaderButton(header,"Файл",v->showMenu("Файл"));
+        addHeaderButton(header,"Правка",v->showMenu("Правка"));
+        addHeaderButton(header,"Вид",v->showMenu("Вид"));
+        addHeaderButton(header,"⋮",v->showMenu("Ещё"));
+        root.addView(header,new LinearLayout.LayoutParams(-1,dp(48)));
+
+        LinearLayout menuInfo=new LinearLayout(this);
+        menuInfo.setGravity(Gravity.CENTER_VERTICAL);
+        menuInfo.setPadding(dp(12),0,dp(8),0);
+        menuInfo.setBackgroundColor(0xff222938);
+        TextView project=new TextView(this);
+        project.setText("Безымянный рисунок");
+        project.setTextColor(0xffdce4f2); project.setTextSize(11);
+        menuInfo.addView(project,new LinearLayout.LayoutParams(0,dp(28),1));
+        TextView mode=new TextView(this);
+        mode.setText("● ГОТОВ К РАБОТЕ");
+        mode.setTextColor(0xff72d6a0); mode.setTextSize(9);
+        menuInfo.addView(mode);
+        root.addView(menuInfo,new LinearLayout.LayoutParams(-1,dp(28)));
+
         drawing=new DrawingView(this);
-        LinearLayout tools=new LinearLayout(this); tools.setGravity(Gravity.CENTER); tools.setPadding(4,0,4,2);
-        addTool(tools,"Undo",v->drawing.undo());
-        addTool(tools,"Ластик",v->drawing.setEraser());
-        addTool(tools,"Заливка",v->drawing.setTool(DrawingView.TOOL_FILL));
-        addTool(tools,"Пипетка",v->drawing.setTool(DrawingView.TOOL_PICKER));
-        addTool(tools,"Очистить",v->drawing.clear());
-        root.addView(tools,new LinearLayout.LayoutParams(-1,dp(46)));
-        LinearLayout tools2=new LinearLayout(this); tools2.setGravity(Gravity.CENTER); tools2.setPadding(4,0,4,2);
-        addTool(tools2,"Кисть: "+brushes[brushMode],v->{brushMode=(brushMode+1)%brushes.length;drawing.setBrushMode(brushMode);((Button)v).setText("Кисть: "+brushes[brushMode]);});
-        addTool(tools2,"Слой: 1",v->{layer=(layer+1)%3;drawing.setLayer(layer);((Button)v).setText("Слой: "+(layer+1));});
-        addTool(tools2,"Сохранить",v->drawing.saveToGallery());
-        addTool(tools2,"Галерея",v->{try{Intent i=new Intent(Intent.ACTION_VIEW,MediaStore.Images.Media.EXTERNAL_CONTENT_URI);i.setType("image/*");startActivity(i);}catch(Exception e){android.widget.Toast.makeText(this,"Галерея недоступна",android.widget.Toast.LENGTH_SHORT).show();}});
-        root.addView(tools2,new LinearLayout.LayoutParams(-1,dp(46)));
-        LinearLayout tools3=new LinearLayout(this);tools3.setGravity(Gravity.CENTER);tools3.setPadding(4,0,4,2);
-        addTool(tools3,"Текст",v->showTextDialog());
-        addTool(tools3,"Фигура: "+shapes[shapeMode],v->{shapeMode=(shapeMode+1)%shapes.length;drawing.setShapeMode(shapeMode);((Button)v).setText("Фигура: "+shapes[shapeMode]);});
-        addTool(tools3,"Фон",v->drawing.cycleBackground());
-        addTool(tools3,"Экспорт",v->drawing.exportBoth());
-        addTool(tools3,"Поделиться",v->drawing.shareImage());
-        root.addView(tools3,new LinearLayout.LayoutParams(-1,dp(46)));
-        LinearLayout tools4=new LinearLayout(this);tools4.setGravity(Gravity.CENTER);tools4.setPadding(4,0,4,2);
-        addTool(tools4,"Сетка",v->drawing.toggleGrid());
-        addTool(tools4,"Зеркало",v->drawing.toggleMirror());
-        addTool(tools4,"Симметрия",v->drawing.toggleSymmetry());
-        addTool(tools4,"Стиль кисти",v->drawing.cycleStrokeStyle());
-        addTool(tools4,"Прозрачность",v->showOpacityDialog());
-        root.addView(tools4,new LinearLayout.LayoutParams(-1,dp(46)));
-        LinearLayout tools5=new LinearLayout(this);tools5.setGravity(Gravity.CENTER);tools5.setPadding(4,0,4,2);
-        addTool(tools5,"Размер текста",v->showTextSizeDialog());
-        addTool(tools5,"Цвет фона",v->showBackgroundDialog());
-        addTool(tools5,"Очистить всё",v->new AlertDialog.Builder(this).setTitle("Очистить весь холст?").setMessage("Будут удалены рисунки со всех слоёв.").setNegativeButton("Отмена",null).setPositiveButton("Очистить",(d,w)->drawing.clearAll()).show());
-        addTool(tools5,"Сброс масштаба",v->drawing.resetZoom());
-        root.addView(tools5,new LinearLayout.LayoutParams(-1,dp(46)));
-        root.addView(drawing,new LinearLayout.LayoutParams(-1,0,1));
-        addSizeControl(root,"Размер карандаша",9,p->drawing.setBrushSize(p+1));
-        addSizeControl(root,"Размер стиралки",30,p->drawing.setEraserSize(p+1));
-        TextView hint=new TextView(this);
-        hint.setText("ЦВЕТ КАРАНДАША"); hint.setTextColor(Color.rgb(155,163,180));
-        hint.setTextSize(11); hint.setPadding(16,3,8,2); root.addView(hint);
-        LinearLayout palette=new LinearLayout(this); palette.setGravity(Gravity.CENTER); palette.setPadding(8,4,8,6);
+        LinearLayout workspace=new LinearLayout(this);
+        workspace.setOrientation(LinearLayout.HORIZONTAL);
+        workspace.setPadding(dp(4),dp(4),dp(4),dp(4));
+        workspace.setBackgroundColor(0xff10141c);
+
+        LinearLayout rail=new LinearLayout(this);
+        rail.setOrientation(LinearLayout.VERTICAL);
+        rail.setPadding(dp(2),dp(4),dp(2),dp(4));
+        rail.setBackgroundColor(panel);
+        addRailTool(rail,"✎","Карандаш",v->{drawing.setEraserMode(false);drawing.setBrushMode(0);});
+        addRailTool(rail,"▰","Ластик",v->drawing.setEraser());
+        addRailTool(rail,"◩","Заливка",v->drawing.setTool(DrawingView.TOOL_FILL));
+        addRailTool(rail,"⌖","Пипетка",v->drawing.setTool(DrawingView.TOOL_PICKER));
+        addRailTool(rail,"T","Текст",v->showTextDialog());
+        addRailTool(rail,"◇","Фигура",v->{shapeMode=(shapeMode+1)%shapes.length;drawing.setShapeMode(shapeMode);Toast.makeText(this,shapes[shapeMode],Toast.LENGTH_SHORT).show();});
+        addRailTool(rail,"▦","Сетка",v->drawing.toggleGrid());
+        addRailTool(rail,"↶","Отменить",v->drawing.undo());
+        addRailTool(rail,"⌫","Очистить",v->drawing.clear());
+        workspace.addView(rail,new LinearLayout.LayoutParams(dp(48),-1));
+        LinearLayout.LayoutParams canvasParams=new LinearLayout.LayoutParams(0,-1,1);
+        canvasParams.setMargins(dp(5),0,0,0);
+        workspace.addView(drawing,canvasParams);
+        root.addView(workspace,new LinearLayout.LayoutParams(-1,0,1));
+
+        TextView toolLabel=sectionLabel("ИНСТРУМЕНТЫ И СЛОИ");
+        root.addView(toolLabel);
+        LinearLayout dock=new LinearLayout(this);
+        dock.setOrientation(LinearLayout.HORIZONTAL);
+        dock.setGravity(Gravity.CENTER_VERTICAL);
+        dock.setBackgroundColor(0xff191e28);
+        dock.setPadding(dp(4),dp(3),dp(4),dp(3));
+        addDockButton(dock,"Слой "+(layer+1),v->{layer=(layer+1)%3;drawing.setLayer(layer);((Button)v).setText("Слой "+(layer+1));});
+        addDockButton(dock,"Кисть",v->{brushMode=(brushMode+1)%brushes.length;drawing.setBrushMode(brushMode);((Button)v).setText(brushes[brushMode]);});
+        addDockButton(dock,"Зеркало",v->drawing.toggleMirror());
+        addDockButton(dock,"Симметрия",v->drawing.toggleSymmetry());
+        addDockButton(dock,"Стиль",v->drawing.cycleStrokeStyle());
+        addDockButton(dock,"Прозрачность",v->showOpacityDialog());
+        root.addView(horizontal(dock),new LinearLayout.LayoutParams(-1,dp(42)));
+
+        LinearLayout actions=new LinearLayout(this);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        actions.setBackgroundColor(0xff191e28);
+        actions.setPadding(dp(4),dp(2),dp(4),dp(2));
+        addDockButton(actions,"Сохранить",v->drawing.saveToGallery());
+        addDockButton(actions,"Галерея",v->openGallery());
+        addDockButton(actions,"Экспорт",v->drawing.exportBoth());
+        addDockButton(actions,"Поделиться",v->drawing.shareImage());
+        addDockButton(actions,"Фон",v->showBackgroundDialog());
+        addDockButton(actions,"Масштаб 100%",v->drawing.resetZoom());
+        root.addView(horizontal(actions),new LinearLayout.LayoutParams(-1,dp(40)));
+
+        addSizeControl(root,"Кисть",9,p->drawing.setBrushSize(p+1));
+        addSizeControl(root,"Ластик",30,p->drawing.setEraserSize(p+1));
+
+        LinearLayout palettePanel=new LinearLayout(this);
+        palettePanel.setOrientation(LinearLayout.VERTICAL);
+        palettePanel.setBackgroundColor(0xff191e28);
+        TextView colorTitle=sectionLabel("ЦВЕТ");
+        palettePanel.addView(colorTitle);
+        LinearLayout palette=new LinearLayout(this);
+        palette.setGravity(Gravity.CENTER);
+        palette.setPadding(dp(5),dp(2),dp(5),dp(5));
         int[] colors={Color.WHITE,Color.BLACK,Color.RED,0xffff9800,Color.YELLOW,Color.GREEN,Color.CYAN,0xff2196f3,0xff9c27b0,0xffff4081};
         for(int color:colors){
             View swatch=new View(this);
             android.graphics.drawable.GradientDrawable shape=new android.graphics.drawable.GradientDrawable();
             shape.setColor(color); shape.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-            shape.setStroke(dp(2),0xff555b6b); swatch.setBackground(shape);
-            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(25),dp(25));p.setMargins(dp(4),0,dp(4),0);
-            swatch.setOnClickListener(v->drawing.setColor(color));palette.addView(swatch,p);
+            shape.setStroke(dp(2),0xff626d80); swatch.setBackground(shape);
+            LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(dp(25),dp(25));
+            p.setMargins(dp(5),0,dp(5),0);
+            swatch.setOnClickListener(v->drawing.setColor(color));
+            palette.addView(swatch,p);
         }
-        root.addView(palette,new LinearLayout.LayoutParams(-1,dp(38)));
-        TextView zoomHint=new TextView(this);zoomHint.setText("Масштаб: используй два пальца");zoomHint.setTextColor(0xff9ba3b4);zoomHint.setTextSize(10);zoomHint.setGravity(Gravity.CENTER);
-        root.addView(zoomHint,new LinearLayout.LayoutParams(-1,dp(20)));
+        palettePanel.addView(palette);
+        root.addView(palettePanel,new LinearLayout.LayoutParams(-1,dp(58)));
+
+        TextView status=new TextView(this);
+        status.setText("BORUN DRAW  •  Масштабирование двумя пальцами  •  PNG / JPG");
+        status.setTextColor(muted); status.setTextSize(9);
+        status.setGravity(Gravity.CENTER);
+        status.setBackgroundColor(0xff11151d);
+        root.addView(status,new LinearLayout.LayoutParams(-1,dp(20)));
         setContentView(root);
+    }
+
+    private void showMenu(String menu) {
+        String[] items;
+        if(menu.equals("Файл")) items=new String[]{"Открыть галерею","Сохранить в галерею","Экспорт PNG и JPG","Поделиться рисунком"};
+        else if(menu.equals("Правка")) items=new String[]{"Отменить действие","Очистить текущий слой","Очистить все слои"};
+        else if(menu.equals("Вид")) items=new String[]{"Показать / скрыть сетку","Сбросить масштаб","Выбрать цвет фона"};
+        else items=new String[]{"Выбрать кисть","Выбрать фигуру","Размер текста","Цвет фона","Справка"};
+        new AlertDialog.Builder(this).setTitle(menu).setItems(items,(d,w)->{
+            if(menu.equals("Файл")){if(w==0)openGallery();else if(w==1)drawing.saveToGallery();else if(w==2)drawing.exportBoth();else drawing.shareImage();}
+            else if(menu.equals("Правка")){if(w==0)drawing.undo();else if(w==1)drawing.clear();else new AlertDialog.Builder(this).setTitle("Очистить все слои?").setMessage("Это удалит рисунки со всех слоёв.").setNegativeButton("Отмена",null).setPositiveButton("Очистить",(a,b)->drawing.clearAll()).show();}
+            else if(menu.equals("Вид")){if(w==0)drawing.toggleGrid();else if(w==1)drawing.resetZoom();else showBackgroundDialog();}
+            else if(w==0){brushMode=(brushMode+1)%brushes.length;drawing.setBrushMode(brushMode);}
+            else if(w==1){shapeMode=(shapeMode+1)%shapes.length;drawing.setShapeMode(shapeMode);}
+            else if(w==2)showTextSizeDialog();else if(w==3)showBackgroundDialog();else new AlertDialog.Builder(this).setMessage("BORUN DRAW — редактор рисунков. Выбирай инструмент слева, рисуй на холсте и сохраняй результат.").setPositiveButton("Понятно",null).show();
+        }).show();
+    }
+
+    private void openGallery(){
+        try{Intent i=new Intent(Intent.ACTION_VIEW,MediaStore.Images.Media.EXTERNAL_CONTENT_URI);i.setType("image/*");startActivity(i);}
+        catch(Exception e){Toast.makeText(this,"Галерея недоступна",Toast.LENGTH_SHORT).show();}
     }
     private void showTextDialog(){
         EditText input=new EditText(this);input.setSingleLine(true);input.setHint("Напиши текст");
         new AlertDialog.Builder(this).setTitle("Добавить текст").setView(input)
-            .setPositiveButton("Далее",(d,w)->{String value=input.getText().toString().trim();if(!value.isEmpty()){drawing.setPendingText(value);android.widget.Toast.makeText(this,"Нажми на холст, чтобы поставить текст",android.widget.Toast.LENGTH_LONG).show();}})
+            .setPositiveButton("Далее",(d,w)->{String value=input.getText().toString().trim();if(!value.isEmpty()){drawing.setPendingText(value);Toast.makeText(this,"Нажми на холст, чтобы поставить текст",Toast.LENGTH_LONG).show();}})
             .setNegativeButton("Отмена",null).show();
     }
     private void showOpacityDialog(){
@@ -106,23 +185,41 @@ public class MainActivity extends Activity {
         String[] names={"Тёмный","Белый","Чёрный","Светло-сиреневый","Кремовый","Зелёный"};
         new AlertDialog.Builder(this).setTitle("Выбрать фон").setItems(names,(d,w)->drawing.setBackgroundPreset(w)).show();
     }
+    private TextView sectionLabel(String text){
+        TextView t=new TextView(this);t.setText(text);t.setTextColor(muted);t.setTextSize(9);t.setPadding(dp(10),dp(3),dp(6),0);return t;
+    }
+    private HorizontalScrollView horizontal(View child){
+        HorizontalScrollView scroll=new HorizontalScrollView(this);
+        scroll.setHorizontalScrollBarEnabled(false);scroll.setFillViewport(false);scroll.addView(child);return scroll;
+    }
+    private void addHeaderButton(LinearLayout row,String label,View.OnClickListener action){
+        Button b=new Button(this);b.setText(label);b.setTextSize(9);b.setAllCaps(false);b.setMinWidth(0);b.setPadding(dp(3),0,dp(3),0);
+        b.setTextColor(0xffe0e7f2);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff30394a));
+        b.setOnClickListener(action);row.addView(b,new LinearLayout.LayoutParams(-2,dp(34)));
+    }
+    private void addRailTool(LinearLayout rail,String symbol,String label,View.OnClickListener action){
+        Button b=new Button(this);b.setText(symbol);b.setTextSize(17);b.setAllCaps(false);b.setMinWidth(0);b.setPadding(0,0,0,0);
+        b.setTextColor(Color.WHITE);b.setContentDescription(label);
+        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff30394a));b.setOnClickListener(action);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(42));p.setMargins(0,dp(2),0,dp(2));rail.addView(b,p);
+    }
+    private void addDockButton(LinearLayout row,String label,View.OnClickListener action){
+        Button b=new Button(this);b.setText(label);b.setTextSize(9);b.setAllCaps(false);b.setMinWidth(dp(68));b.setPadding(dp(5),0,dp(5),0);
+        b.setTextColor(Color.WHITE);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff30394a));b.setOnClickListener(action);
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,dp(34));p.setMargins(dp(2),0,dp(2),0);row.addView(b,p);
+    }
     private interface SizeListener { void onSizeChanged(int progress); }
     private void addSizeControl(LinearLayout root,String label,int initial,SizeListener listener){
-        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(14),0,dp(14),0);
-        TextView name=new TextView(this);name.setText(label);name.setTextColor(Color.rgb(205,211,224));name.setTextSize(12);
-        row.addView(name,new LinearLayout.LayoutParams(dp(126),dp(32)));
+        LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(12),0,dp(12),0);row.setBackgroundColor(0xff191e28);
+        TextView name=new TextView(this);name.setText(label);name.setTextColor(0xffcbd4e4);name.setTextSize(10);
+        row.addView(name,new LinearLayout.LayoutParams(dp(58),dp(28)));
         SeekBar bar=new SeekBar(this);bar.setMax(59);bar.setProgress(initial-1);
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             @Override public void onProgressChanged(SeekBar s,int p,boolean f){listener.onSizeChanged(p);}
             @Override public void onStartTrackingTouch(SeekBar s){}
             @Override public void onStopTrackingTouch(SeekBar s){}
         });
-        row.addView(bar,new LinearLayout.LayoutParams(0,dp(32),1));root.addView(row,new LinearLayout.LayoutParams(-1,dp(34)));
-    }
-    private void addTool(LinearLayout row,String label,View.OnClickListener action){
-        Button b=new Button(this);b.setText(label);b.setTextSize(9);b.setAllCaps(false);b.setMinWidth(0);b.setPadding(2,0,2,0);b.setTextColor(Color.WHITE);
-        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff292e3b));b.setOnClickListener(action);
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(40),1);p.setMargins(dp(2),0,dp(2),0);row.addView(b,p);
+        row.addView(bar,new LinearLayout.LayoutParams(0,dp(28),1));root.addView(row,new LinearLayout.LayoutParams(-1,dp(30)));
     }
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
 }
