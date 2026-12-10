@@ -4,6 +4,10 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.os.Bundle;
 import android.graphics.Color;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
+import java.io.InputStream;
 import android.content.Intent;
 import android.provider.MediaStore;
 import android.view.Gravity;
@@ -22,8 +26,9 @@ public class MainActivity extends Activity {
     private boolean fullscreen=false;
     private int brushMode=0, layer=0, shapeMode=0;
     private final String[] brushes={"Карандаш","Маркер","Неон"};
-    private final String[] shapes={"Линия","Прямоугольник","Круг","Стрелка"};
+    private final String[] shapes={"Линия","Прямоугольник","Круг","Стрелка","Треугольник","Звезда","Сердце","Скруглённый прямоугольник"};
     private final int panel=Color.rgb(28,32,42), accent=0xff4c8dff, muted=0xff9ba7ba;
+    private static final int PICK_IMAGE_REQUEST=710;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -149,12 +154,21 @@ public class MainActivity extends Activity {
         setContentView(root);
     }
 
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==PICK_IMAGE_REQUEST&&resultCode==RESULT_OK&&data!=null&&data.getData()!=null){
+            try(InputStream in=getContentResolver().openInputStream(data.getData())){Bitmap bitmap=BitmapFactory.decodeStream(in);if(bitmap!=null)drawing.setImportedImage(bitmap);else Toast.makeText(this,"Не удалось открыть изображение",Toast.LENGTH_SHORT).show();}
+            catch(Exception e){Toast.makeText(this,"Ошибка открытия изображения",Toast.LENGTH_SHORT).show();}
+        }
+    }
+    private void pickImage(){Intent i=new Intent(Intent.ACTION_GET_CONTENT);i.setType("image/*");startActivityForResult(Intent.createChooser(i,"Выбрать изображение"),PICK_IMAGE_REQUEST);}
+
     private void showMenu(String menu) {
         String[] items;
         if(menu.equals("Файл")) items=new String[]{"Открыть галерею","Сохранить в галерею","Экспорт PNG и JPG","Поделиться рисунком"};
         else if(menu.equals("Правка")) items=new String[]{"Отменить действие","Очистить текущий слой","Очистить все слои"};
         else if(menu.equals("Вид")) items=new String[]{"Показать / скрыть сетку","Сбросить масштаб","Выбрать цвет фона"};
-        else items=new String[]{"Переименовать проект","Новый холст","Полноэкранный режим","Свой цвет","Дублировать слой","Объединить слой вниз","Очистить текущий слой","Увеличить масштаб","Уменьшить масштаб","Размер сетки","Повторить действие","Создать пустой слой","Показать / скрыть слой","Заблокировать / разблокировать слой","Переименовать слой","Переместить слой вверх","Переместить слой вниз","Объединить все слои","Прозрачность слоя","Удалить весь текст","Размер текста","Выбрать кисть","Выбрать фигуру","Сбросить настройки кисти","Поменять основной и фоновый цвета","Масштаб 50%","Масштаб 100%","Масштаб 150%","Масштаб 200%","Показать / скрыть линейки","Показать / скрыть рамку холста","Изменить цвет сетки","Информация о холсте","Включить / выключить сетку","Зеркальное рисование","Симметричное рисование","Стиль линии","Цвет фона","Экспорт JPG с качеством","Сохранить PNG"};
+        else items=new String[]{"Переименовать проект","Новый холст","Полноэкранный режим","Свой цвет","Дублировать слой","Объединить слой вниз","Очистить текущий слой","Увеличить масштаб","Уменьшить масштаб","Размер сетки","Повторить действие","Создать пустой слой","Показать / скрыть слой","Заблокировать / разблокировать слой","Переименовать слой","Переместить слой вверх","Переместить слой вниз","Объединить все слои","Прозрачность слоя","Удалить весь текст","Размер текста","Выбрать кисть","Выбрать фигуру","Сбросить настройки кисти","Поменять основной и фоновый цвета","Масштаб 50%","Масштаб 100%","Масштаб 150%","Масштаб 200%","Показать / скрыть линейки","Показать / скрыть рамку холста","Изменить цвет сетки","Информация о холсте","Включить / выключить сетку","Зеркальное рисование","Симметричное рисование","Стиль линии","Цвет фона","Экспорт JPG с качеством","Сохранить PNG","Популярные инструменты"};
         new AlertDialog.Builder(this).setTitle(menu).setItems(items,(d,w)->{
             if(menu.equals("Файл")){if(w==0)openGallery();else if(w==1)drawing.saveToGallery();else if(w==2)drawing.exportBoth();else drawing.shareImage();}
             else if(menu.equals("Правка")){if(w==0)drawing.undo();else if(w==1)drawing.clear();else new AlertDialog.Builder(this).setTitle("Очистить все слои?").setMessage("Это удалит рисунки со всех слоёв.").setNegativeButton("Отмена",null).setPositiveButton("Очистить",(a,b)->drawing.clearAll()).show();}
@@ -169,6 +183,7 @@ public class MainActivity extends Activity {
             else if(w==7)drawing.zoomBy(1.2f);
             else if(w==8)drawing.zoomBy(0.83f);
             else if(w==9)showGridSpacingDialog();
+            else if(w==40)showPopularToolsDialog();
             else handleExtraFeature(w-10);
         }).show();
     }
@@ -242,6 +257,45 @@ public class MainActivity extends Activity {
             case 27: showBackgroundDialog(); break;
             case 28: showJpegQualityDialog(); break;
             case 29: drawing.saveToGallery(); break;
+        }
+    }
+
+    private void showPopularToolsDialog(){
+        String[] items={"Добавить фото на холст","Удалить добавленное фото","Повернуть фото влево","Повернуть фото вправо","Отразить фото по горизонтали","Отразить фото по вертикали","Обрезать фото квадратом","Вписать фото в холст","Увеличить фото","Уменьшить фото","Оригинальные цвета фото","Чёрно-белый фильтр","Сепия","Негатив","Винтажный фильтр","Холодный фильтр","Яркость +25","Яркость −25","Контрастность +","Контрастность −","Насыщенность +","Насыщенность −","Сбросить настройки фото","Фигура: треугольник","Фигура: звезда","Фигура: сердце","Фигура: скруглённый прямоугольник","Добавить текст","Белый фон холста","Сбросить масштаб"};
+        new AlertDialog.Builder(this).setTitle("30 популярных инструментов").setItems(items,(d,w)->handlePopularTool(w)).show();
+    }
+    private void handlePopularTool(int n){
+        switch(n){
+            case 0: pickImage(); break;
+            case 1: drawing.removeImportedImage(); break;
+            case 2: drawing.rotateImage(-90); break;
+            case 3: drawing.rotateImage(90); break;
+            case 4: drawing.flipImageHorizontal(); break;
+            case 5: drawing.flipImageVertical(); break;
+            case 6: drawing.cropImageSquare(); break;
+            case 7: drawing.fitImageToCanvas(); break;
+            case 8: drawing.zoomImage(1.15f); break;
+            case 9: drawing.zoomImage(0.87f); break;
+            case 10: drawing.setImageFilter(0); break;
+            case 11: drawing.setImageFilter(1); break;
+            case 12: drawing.setImageFilter(2); break;
+            case 13: drawing.setImageFilter(3); break;
+            case 14: drawing.setImageFilter(4); break;
+            case 15: drawing.setImageFilter(5); break;
+            case 16: drawing.adjustImageBrightness(25); break;
+            case 17: drawing.adjustImageBrightness(-25); break;
+            case 18: drawing.adjustImageContrast(1.25f); break;
+            case 19: drawing.adjustImageContrast(0.8f); break;
+            case 20: drawing.adjustImageSaturation(1.25f); break;
+            case 21: drawing.adjustImageSaturation(0.75f); break;
+            case 22: drawing.resetImageAdjustments(); break;
+            case 23: drawing.setShapeMode(4); break;
+            case 24: drawing.setShapeMode(5); break;
+            case 25: drawing.setShapeMode(6); break;
+            case 26: drawing.setShapeMode(7); break;
+            case 27: showTextDialog(); break;
+            case 28: drawing.setBackgroundPreset(1); break;
+            case 29: drawing.resetZoom(); break;
         }
     }
     private void showRenameLayerDialog(){
