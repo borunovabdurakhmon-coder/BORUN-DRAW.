@@ -18,6 +18,8 @@ import android.widget.Toast;
 
 public class MainActivity extends Activity {
     private DrawingView drawing;
+    private TextView projectTitle;
+    private boolean fullscreen=false;
     private int brushMode=0, layer=0, shapeMode=0;
     private final String[] brushes={"Карандаш","Маркер","Неон"};
     private final String[] shapes={"Линия","Прямоугольник","Круг","Стрелка"};
@@ -50,10 +52,11 @@ public class MainActivity extends Activity {
         menuInfo.setGravity(Gravity.CENTER_VERTICAL);
         menuInfo.setPadding(dp(12),0,dp(8),0);
         menuInfo.setBackgroundColor(0xff222938);
-        TextView project=new TextView(this);
-        project.setText("Безымянный рисунок");
-        project.setTextColor(0xffdce4f2); project.setTextSize(11);
-        menuInfo.addView(project,new LinearLayout.LayoutParams(0,dp(28),1));
+        projectTitle=new TextView(this);
+        projectTitle.setText("Безымянный рисунок");
+        projectTitle.setTextColor(0xffdce4f2); projectTitle.setTextSize(11);
+        projectTitle.setOnClickListener(v->renameProject());
+        menuInfo.addView(projectTitle,new LinearLayout.LayoutParams(0,dp(28),1));
         TextView mode=new TextView(this);
         mode.setText("● ГОТОВ К РАБОТЕ");
         mode.setTextColor(0xff72d6a0); mode.setTextSize(9);
@@ -151,15 +154,58 @@ public class MainActivity extends Activity {
         if(menu.equals("Файл")) items=new String[]{"Открыть галерею","Сохранить в галерею","Экспорт PNG и JPG","Поделиться рисунком"};
         else if(menu.equals("Правка")) items=new String[]{"Отменить действие","Очистить текущий слой","Очистить все слои"};
         else if(menu.equals("Вид")) items=new String[]{"Показать / скрыть сетку","Сбросить масштаб","Выбрать цвет фона"};
-        else items=new String[]{"Выбрать кисть","Выбрать фигуру","Размер текста","Цвет фона","Справка"};
+        else items=new String[]{"Переименовать проект","Новый холст","Полноэкранный режим","Свой цвет","Дублировать слой","Объединить слой вниз","Очистить текущий слой","Увеличить масштаб","Уменьшить масштаб","Размер сетки"};
         new AlertDialog.Builder(this).setTitle(menu).setItems(items,(d,w)->{
             if(menu.equals("Файл")){if(w==0)openGallery();else if(w==1)drawing.saveToGallery();else if(w==2)drawing.exportBoth();else drawing.shareImage();}
             else if(menu.equals("Правка")){if(w==0)drawing.undo();else if(w==1)drawing.clear();else new AlertDialog.Builder(this).setTitle("Очистить все слои?").setMessage("Это удалит рисунки со всех слоёв.").setNegativeButton("Отмена",null).setPositiveButton("Очистить",(a,b)->drawing.clearAll()).show();}
             else if(menu.equals("Вид")){if(w==0)drawing.toggleGrid();else if(w==1)drawing.resetZoom();else showBackgroundDialog();}
-            else if(w==0){brushMode=(brushMode+1)%brushes.length;drawing.setBrushMode(brushMode);}
-            else if(w==1){shapeMode=(shapeMode+1)%shapes.length;drawing.setShapeMode(shapeMode);}
-            else if(w==2)showTextSizeDialog();else if(w==3)showBackgroundDialog();else new AlertDialog.Builder(this).setMessage("BORUN DRAW — редактор рисунков. Выбирай инструмент слева, рисуй на холсте и сохраняй результат.").setPositiveButton("Понятно",null).show();
+            else if(w==0)renameProject();
+            else if(w==1)new AlertDialog.Builder(this).setTitle("Создать новый холст?").setMessage("Текущий рисунок будет очищен.").setNegativeButton("Отмена",null).setPositiveButton("Создать",(a,b)->{drawing.clearAll();projectTitle.setText("Новый рисунок");}).show();
+            else if(w==2)toggleFullscreen();
+            else if(w==3)showCustomColorDialog();
+            else if(w==4)drawing.duplicateLayer();
+            else if(w==5)drawing.mergeLayerDown();
+            else if(w==6)new AlertDialog.Builder(this).setTitle("Очистить слой?").setMessage("Содержимое выбранного слоя будет удалено.").setNegativeButton("Отмена",null).setPositiveButton("Очистить",(a,b)->drawing.clear()).show();
+            else if(w==7)drawing.zoomBy(1.2f);
+            else if(w==8)drawing.zoomBy(0.83f);
+            else showGridSpacingDialog();
         }).show();
+    }
+
+
+    private void renameProject(){
+        EditText input=new EditText(this);
+        input.setSingleLine(true);
+        input.setText(projectTitle.getText().toString());
+        new AlertDialog.Builder(this).setTitle("Название проекта").setView(input)
+            .setNegativeButton("Отмена",null)
+            .setPositiveButton("Сохранить",(d,w)->{String name=input.getText().toString().trim();if(!name.isEmpty())projectTitle.setText(name);})
+            .show();
+    }
+    private void toggleFullscreen(){
+        fullscreen=!fullscreen;
+        int flags=fullscreen?(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY):View.SYSTEM_UI_FLAG_VISIBLE;
+        getWindow().getDecorView().setSystemUiVisibility(flags);
+        Toast.makeText(this,fullscreen?"Полноэкранный режим включён":"Обычный режим",Toast.LENGTH_SHORT).show();
+    }
+    private void showCustomColorDialog(){
+        LinearLayout box=new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        SeekBar red=new SeekBar(this),green=new SeekBar(this),blue=new SeekBar(this);
+        red.setMax(255);green.setMax(255);blue.setMax(255);
+        red.setProgress(70);green.setProgress(145);blue.setProgress(255);
+        box.addView(sectionLabel("КРАСНЫЙ"));box.addView(red);
+        box.addView(sectionLabel("ЗЕЛЁНЫЙ"));box.addView(green);
+        box.addView(sectionLabel("СИНИЙ"));box.addView(blue);
+        new AlertDialog.Builder(this).setTitle("Свой цвет кисти").setView(box)
+            .setNegativeButton("Отмена",null)
+            .setPositiveButton("Применить",(d,w)->drawing.setColor(Color.rgb(red.getProgress(),green.getProgress(),blue.getProgress())))
+            .show();
+    }
+    private void showGridSpacingDialog(){
+        String[] sizes={"Мелкая — 20","Обычная — 32","Крупная — 48","Очень крупная — 64"};
+        float[] values={20,32,48,64};
+        new AlertDialog.Builder(this).setTitle("Размер сетки").setItems(sizes,(d,w)->drawing.setGridSpacing(values[w])).show();
     }
 
     private void openGallery(){
