@@ -183,6 +183,7 @@ public class DrawingView extends View {
     }
     private static class BitmapFactoryCompat { static Bitmap decode(FileInputStream in){return android.graphics.BitmapFactory.decodeStream(in);} }
     public void saveToGallery(){saveImage(Bitmap.CompressFormat.PNG,"png",100,false);}
+    public void exportJpeg(int quality){saveImage(Bitmap.CompressFormat.JPEG,"jpg",Math.max(40,Math.min(100,quality)),false);}
     public void exportBoth(){saveImage(Bitmap.CompressFormat.PNG,"png",100,false);saveImage(Bitmap.CompressFormat.JPEG,"jpg",92,false);}
     private Uri saveImage(Bitmap.CompressFormat format,String ext,int quality,boolean silent){
         Bitmap b=snapshot();if(b==null)return null;
