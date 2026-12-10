@@ -70,7 +70,7 @@ public class MainActivity extends Activity {
         rail.setOrientation(LinearLayout.VERTICAL);
         rail.setPadding(dp(2),dp(4),dp(2),dp(4));
         rail.setBackgroundColor(panel);
-        addRailTool(rail,"✎","Карандаш",v->{drawing.setEraserMode(false);drawing.setBrushMode(0);});
+        addRailTool(rail,"✎","Карандаш",v->{drawing.setBrushMode(0);});
         addRailTool(rail,"▰","Ластик",v->drawing.setEraser());
         addRailTool(rail,"◩","Заливка",v->drawing.setTool(DrawingView.TOOL_FILL));
         addRailTool(rail,"⌖","Пипетка",v->drawing.setTool(DrawingView.TOOL_PICKER));
