@@ -203,7 +203,11 @@ public class DrawingView extends View {
         if(shapeMode==0){p.moveTo(startX,startY);p.lineTo(x,y);}
         else if(shapeMode==1)p.addRect(l,t,r,b,Path.Direction.CW);
         else if(shapeMode==2)p.addOval(new RectF(l,t,r,b),Path.Direction.CW);
-        else {p.moveTo(startX,startY);p.lineTo(x,y);float a=(float)Math.atan2(y-startY,x-startX);float len=22;float a1=a+2.6f,a2=a-2.6f;p.moveTo(x,y);p.lineTo(x+len*(float)Math.cos(a1),y+len*(float)Math.sin(a1));p.moveTo(x,y);p.lineTo(x+len*(float)Math.cos(a2),y+len*(float)Math.sin(a2));}
+        else if(shapeMode==3){p.moveTo(startX,startY);p.lineTo(x,y);float a=(float)Math.atan2(y-startY,x-startX);float len=22;float a1=a+2.6f,a2=a-2.6f;p.moveTo(x,y);p.lineTo(x+len*(float)Math.cos(a1),y+len*(float)Math.sin(a1));p.moveTo(x,y);p.lineTo(x+len*(float)Math.cos(a2),y+len*(float)Math.sin(a2));}
+        else if(shapeMode==4){p.moveTo((l+r)/2f,t);p.lineTo(r,b);p.lineTo(l,b);p.close();}
+        else if(shapeMode==5){float cx=(l+r)/2f,cy=(t+b)/2f,rx=(r-l)/2f,ry=(b-t)/2f;for(int i=0;i<10;i++){double a=-Math.PI/2+i*Math.PI/5;float radius=i%2==0?1f:0.42f;float px=cx+(float)Math.cos(a)*rx*radius,py=cy+(float)Math.sin(a)*ry*radius;if(i==0)p.moveTo(px,py);else p.lineTo(px,py);}p.close();}
+        else if(shapeMode==6){float w=r-l,h=b-t;p.moveTo((l+r)/2f,b);p.cubicTo(l+h*0.25f,t+h*0.72f,l-w*0.08f,t+h*0.28f,l+w*0.2f,t+h*0.12f);p.cubicTo(l+w*0.38f,t-h*0.08f,(l+r)/2f,t+h*0.08f,(l+r)/2f,t+h*0.28f);p.cubicTo((l+r)/2f,t+h*0.08f,r-w*0.38f,t-h*0.08f,r-w*0.2f,t+h*0.12f);p.cubicTo(r+w*0.08f,t+h*0.28f,r,t+h*0.72f,(l+r)/2f,b);p.close();}
+        else {p.addRoundRect(new RectF(l,t,r,b),18,18,Path.Direction.CW);}
         return p;
     }
     private void pickColor(float x,float y){
