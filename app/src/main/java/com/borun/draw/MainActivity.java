@@ -1,6 +1,7 @@
 package com.borun.draw;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.content.Intent;
@@ -8,14 +9,16 @@ import android.provider.MediaStore;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
 public class MainActivity extends Activity {
     private DrawingView drawing;
-    private int brushMode=0, layer=0;
+    private int brushMode=0, layer=0, shapeMode=0;
     private final String[] brushes={"Карандаш","Маркер","Неон"};
+    private final String[] shapes={"Линия","Прямоугольник","Круг","Стрелка"};
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setStatusBarColor(Color.rgb(15,17,23));
@@ -43,6 +46,13 @@ public class MainActivity extends Activity {
         addTool(tools2,"Сохранить",v->drawing.saveToGallery());
         addTool(tools2,"Галерея",v->{try{Intent i=new Intent(Intent.ACTION_VIEW,MediaStore.Images.Media.EXTERNAL_CONTENT_URI);i.setType("image/*");startActivity(i);}catch(Exception e){android.widget.Toast.makeText(this,"Галерея недоступна",android.widget.Toast.LENGTH_SHORT).show();}});
         root.addView(tools2,new LinearLayout.LayoutParams(-1,dp(46)));
+        LinearLayout tools3=new LinearLayout(this);tools3.setGravity(Gravity.CENTER);tools3.setPadding(4,0,4,2);
+        addTool(tools3,"Текст",v->showTextDialog());
+        addTool(tools3,"Фигура: "+shapes[shapeMode],v->{shapeMode=(shapeMode+1)%shapes.length;drawing.setShapeMode(shapeMode);((Button)v).setText("Фигура: "+shapes[shapeMode]);});
+        addTool(tools3,"Фон",v->drawing.cycleBackground());
+        addTool(tools3,"Экспорт",v->drawing.exportBoth());
+        addTool(tools3,"Поделиться",v->drawing.shareImage());
+        root.addView(tools3,new LinearLayout.LayoutParams(-1,dp(46)));
         root.addView(drawing,new LinearLayout.LayoutParams(-1,0,1));
         addSizeControl(root,"Размер карандаша",9,p->drawing.setBrushSize(p+1));
         addSizeControl(root,"Размер стиралки",30,p->drawing.setEraserSize(p+1));
@@ -63,6 +73,12 @@ public class MainActivity extends Activity {
         TextView zoomHint=new TextView(this);zoomHint.setText("Масштаб: используй два пальца");zoomHint.setTextColor(0xff9ba3b4);zoomHint.setTextSize(10);zoomHint.setGravity(Gravity.CENTER);
         root.addView(zoomHint,new LinearLayout.LayoutParams(-1,dp(20)));
         setContentView(root);
+    }
+    private void showTextDialog(){
+        EditText input=new EditText(this);input.setSingleLine(true);input.setHint("Напиши текст");
+        new AlertDialog.Builder(this).setTitle("Добавить текст").setView(input)
+            .setPositiveButton("Далее",(d,w)->{String value=input.getText().toString().trim();if(!value.isEmpty()){drawing.setPendingText(value);android.widget.Toast.makeText(this,"Нажми на холст, чтобы поставить текст",android.widget.Toast.LENGTH_LONG).show();}})
+            .setNegativeButton("Отмена",null).show();
     }
     private interface SizeListener { void onSizeChanged(int progress); }
     private void addSizeControl(LinearLayout root,String label,int initial,SizeListener listener){
