@@ -2,49 +2,65 @@ package com.borun.draw;
 
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RectF;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.MediaStore;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.widget.Toast;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 
 public class DrawingView extends View {
-    public static final int TOOL_DRAW=0, TOOL_FILL=1, TOOL_PICKER=2;
-    private static class Stroke {
-        Path path; Paint paint;
-        Stroke(Path p,Paint brush){path=p;paint=new Paint(brush);}
-    }
+    public static final int TOOL_DRAW=0, TOOL_FILL=1, TOOL_PICKER=2, TOOL_TEXT=3, TOOL_SHAPE=4;
+    private static class Stroke { Path path; Paint paint; Stroke(Path p,Paint b){path=p;paint=new Paint(b);} }
+    private static class TextItem { String text; float x,y; Paint paint; TextItem(String t,float a,float b,Paint p){text=t;x=a;y=b;paint=new Paint(p);} }
     private final ArrayList<ArrayList<Stroke>> layers=new ArrayList<>();
-    private Path currentPath;
+    private final ArrayList<TextItem> texts=new ArrayList<>();
+    private Path currentPath,previewPath;
     private Paint currentPaint;
-    private int brushColor=Color.WHITE, paperColor=Color.rgb(28,32,42);
-    private float brushWidth=9f,eraserWidth=30f,scale=1f;
-    private boolean eraserActive=false;
-    private int activeLayer=0,tool=TOOL_DRAW,brushMode=0;
+    private int brushColor=Color.WHITE,paperColor=Color.rgb(28,32,42);
+    private float brushWidth=9f,eraserWidth=30f,scale=1f,startX,startY;
+    private boolean eraserActive=false,restored=false;
+    private int activeLayer=0,tool=TOOL_DRAW,brushMode=0,shapeMode=0;
+    private String pendingText=null;
+    private Bitmap restoredBitmap;
     private final ScaleGestureDetector scaleDetector;
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private final Runnable autosaveTask=()->saveAutosave();
+    private final int[] backgrounds={0xff1c202a,Color.WHITE,Color.BLACK,0xffe8eaf6,0xfffff3e0,0xffdcedc8};
+    private int backgroundIndex=0;
+
     public DrawingView(Context context){
         super(context);setLayerType(View.LAYER_TYPE_SOFTWARE,null);
         for(int i=0;i<3;i++)layers.add(new ArrayList<>());
         scaleDetector=new ScaleGestureDetector(context,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
-            @Override public boolean onScale(ScaleGestureDetector detector){scale=Math.max(0.5f,Math.min(4f,scale*detector.getScaleFactor()));invalidate();return true;}
+            @Override public boolean onScale(ScaleGestureDetector d){scale=Math.max(0.5f,Math.min(4f,scale*d.getScaleFactor()));invalidate();return true;}
         });
     }
-    public void setColor(int color){brushColor=color;eraserActive=false;tool=TOOL_DRAW;invalidate();}
+    public void setColor(int c){brushColor=c;eraserActive=false;tool=TOOL_DRAW;invalidate();}
     public void setEraser(){eraserActive=true;tool=TOOL_DRAW;invalidate();}
-    public void setBrushSize(int size){brushWidth=Math.max(1,size);}
-    public void setEraserSize(int size){eraserWidth=Math.max(1,size);}
-    public void setBrushMode(int mode){brushMode=mode;eraserActive=false;tool=TOOL_DRAW;}
-    public void setTool(int selected){tool=selected;eraserActive=false;}
-    public void setLayer(int layer){activeLayer=Math.max(0,Math.min(2,layer));invalidate();}
+    public void setBrushSize(int s){brushWidth=Math.max(1,s);}
+    public void setEraserSize(int s){eraserWidth=Math.max(1,s);}
+    public void setBrushMode(int m){brushMode=m;eraserActive=false;tool=TOOL_DRAW;}
+    public void setTool(int t){tool=t;eraserActive=false;}
+    public void setLayer(int l){activeLayer=Math.max(0,Math.min(2,l));invalidate();}
+    public void setShapeMode(int m){shapeMode=m;tool=TOOL_SHAPE;eraserActive=false;Toast.makeText(getContext(),"Проведи пальцем по холсту",Toast.LENGTH_SHORT).show();}
+    public void setPendingText(String t){pendingText=t;tool=TOOL_TEXT;eraserActive=false;}
+    public void cycleBackground(){backgroundIndex=(backgroundIndex+1)%backgrounds.length;paperColor=backgrounds[backgroundIndex];scheduleAutosave();invalidate();Toast.makeText(getContext(),"Фон изменён",Toast.LENGTH_SHORT).show();}
     private Paint makeBrush(){
         Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(eraserActive?paperColor:brushColor);p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(eraserActive?eraserWidth:brushWidth);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
@@ -52,54 +68,90 @@ public class DrawingView extends View {
         if(!eraserActive&&brushMode==2){p.setColor(0xff00e5ff);p.setShadowLayer(14,0,0,0xff00e5ff);}
         return p;
     }
-    private void render(Canvas canvas){
-        canvas.drawColor(paperColor);
-        for(ArrayList<Stroke> layer:layers)for(Stroke s:layer)canvas.drawPath(s.path,s.paint);
-        if(currentPath!=null&&currentPaint!=null)canvas.drawPath(currentPath,currentPaint);
+    private void render(Canvas c){
+        c.drawColor(paperColor);
+        if(restoredBitmap!=null)c.drawBitmap(restoredBitmap,null,new RectF(0,0,getWidth(),getHeight()),null);
+        for(ArrayList<Stroke> layer:layers)for(Stroke s:layer)c.drawPath(s.path,s.paint);
+        if(currentPath!=null&&currentPaint!=null)c.drawPath(currentPath,currentPaint);
+        if(previewPath!=null&&currentPaint!=null)c.drawPath(previewPath,currentPaint);
+        for(TextItem t:texts)c.drawText(t.text,t.x,t.y,t.paint);
     }
-    @Override protected void onDraw(Canvas canvas){
-        super.onDraw(canvas);int save=canvas.save();canvas.scale(scale,scale,getWidth()/2f,getHeight()/2f);render(canvas);canvas.restoreToCount(save);
-    }
+    @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);int save=canvas.save();canvas.scale(scale,scale,getWidth()/2f,getHeight()/2f);render(canvas);canvas.restoreToCount(save);}
+    @Override protected void onSizeChanged(int w,int h,int oldw,int oldh){super.onSizeChanged(w,h,oldw,oldh);if(!restored&&w>0&&h>0){restored=true;restoreAutosave();}}
     private float mapX(float x){return (x-getWidth()/2f)/scale+getWidth()/2f;}
     private float mapY(float y){return (y-getHeight()/2f)/scale+getHeight()/2f;}
-    @Override public boolean onTouchEvent(MotionEvent event){
-        scaleDetector.onTouchEvent(event);
-        if(event.getPointerCount()>1){return true;}
-        float x=mapX(event.getX()),y=mapY(event.getY());
-        switch(event.getAction()){
+    @Override public boolean onTouchEvent(MotionEvent e){
+        scaleDetector.onTouchEvent(e);if(e.getPointerCount()>1)return true;
+        float x=mapX(e.getX()),y=mapY(e.getY());
+        switch(e.getAction()){
             case MotionEvent.ACTION_DOWN:
-                if(tool==TOOL_FILL){paperColor=brushColor;invalidate();return true;}
+                startX=x;startY=y;
+                if(tool==TOOL_FILL){paperColor=brushColor;scheduleAutosave();invalidate();return true;}
                 if(tool==TOOL_PICKER){pickColor(x,y);tool=TOOL_DRAW;return true;}
+                if(tool==TOOL_TEXT){if(pendingText!=null){Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(brushColor);p.setTextSize(Math.max(22,brushWidth*3));p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);texts.add(new TextItem(pendingText,x,y,p));pendingText=null;tool=TOOL_DRAW;scheduleAutosave();invalidate();}return true;}
+                if(tool==TOOL_SHAPE){currentPaint=makeBrush();previewPath=new Path();previewPath.moveTo(x,y);return true;}
                 currentPath=new Path();currentPath.moveTo(x,y);currentPaint=makeBrush();invalidate();return true;
             case MotionEvent.ACTION_MOVE:
+                if(tool==TOOL_SHAPE&&previewPath!=null){previewPath=makeShape(x,y);invalidate();return true;}
                 if(currentPath!=null){currentPath.lineTo(x,y);invalidate();}return true;
             case MotionEvent.ACTION_UP:
-                if(currentPath!=null){currentPath.lineTo(x,y);layers.get(activeLayer).add(new Stroke(currentPath,currentPaint));currentPath=null;currentPaint=null;invalidate();}
+                if(tool==TOOL_SHAPE&&previewPath!=null){layers.get(activeLayer).add(new Stroke(previewPath,currentPaint));previewPath=null;currentPaint=null;tool=TOOL_DRAW;scheduleAutosave();invalidate();return true;}
+                if(currentPath!=null){currentPath.lineTo(x,y);layers.get(activeLayer).add(new Stroke(currentPath,currentPaint));currentPath=null;currentPaint=null;scheduleAutosave();invalidate();}
                 performClick();return true;
-        }
-        return true;
+        }return true;
+    }
+    private Path makeShape(float x,float y){
+        Path p=new Path();float l=Math.min(startX,x),r=Math.max(startX,x),t=Math.min(startY,y),b=Math.max(startY,y);
+        if(shapeMode==0){p.moveTo(startX,startY);p.lineTo(x,y);}
+        else if(shapeMode==1)p.addRect(l,t,r,b,Path.Direction.CW);
+        else if(shapeMode==2)p.addOval(new RectF(l,t,r,b),Path.Direction.CW);
+        else {p.moveTo(startX,startY);p.lineTo(x,y);float a=(float)Math.atan2(y-startY,x-startX);float len=22;float a1=a+2.6f,a2=a-2.6f;p.moveTo(x,y);p.lineTo(x+len*(float)Math.cos(a1),y+len*(float)Math.sin(a1));p.moveTo(x,y);p.lineTo(x+len*(float)Math.cos(a2),y+len*(float)Math.sin(a2));}
+        return p;
     }
     private void pickColor(float x,float y){
-        try{Bitmap b=Bitmap.createBitmap(getWidth(),getHeight(),Bitmap.Config.ARGB_8888);Canvas c=new Canvas(b);render(c);
-            int px=Math.max(0,Math.min(b.getWidth()-1,(int)x)),py=Math.max(0,Math.min(b.getHeight()-1,(int)y));
-            brushColor=b.getPixel(px,py);b.recycle();Toast.makeText(getContext(),"Цвет выбран",Toast.LENGTH_SHORT).show();
-        }catch(Exception e){Toast.makeText(getContext(),"Не удалось выбрать цвет",Toast.LENGTH_SHORT).show();}
+        try{Bitmap b=Bitmap.createBitmap(getWidth(),getHeight(),Bitmap.Config.ARGB_8888);Canvas c=new Canvas(b);render(c);brushColor=b.getPixel(Math.max(0,Math.min(b.getWidth()-1,(int)x)),Math.max(0,Math.min(b.getHeight()-1,(int)y)));b.recycle();Toast.makeText(getContext(),"Цвет выбран",Toast.LENGTH_SHORT).show();}
+        catch(Exception ex){Toast.makeText(getContext(),"Не удалось выбрать цвет",Toast.LENGTH_SHORT).show();}
     }
     @Override public boolean performClick(){super.performClick();return true;}
-    public void undo(){ArrayList<Stroke> list=layers.get(activeLayer);if(!list.isEmpty()){list.remove(list.size()-1);invalidate();}else Toast.makeText(getContext(),"На этом слое нечего отменять",Toast.LENGTH_SHORT).show();}
-    public void clear(){layers.get(activeLayer).clear();currentPath=null;invalidate();}
-    public void saveToGallery(){
-        if(getWidth()==0||getHeight()==0)return;
-        Bitmap bitmap=Bitmap.createBitmap(getWidth(),getHeight(),Bitmap.Config.ARGB_8888);Canvas c=new Canvas(bitmap);render(c);
+    public void undo(){ArrayList<Stroke> list=layers.get(activeLayer);if(!list.isEmpty()){list.remove(list.size()-1);scheduleAutosave();invalidate();}else if(!texts.isEmpty()){texts.remove(texts.size()-1);scheduleAutosave();invalidate();}else Toast.makeText(getContext(),"На этом слое нечего отменять",Toast.LENGTH_SHORT).show();}
+    public void clear(){layers.get(activeLayer).clear();texts.clear();currentPath=null;previewPath=null;scheduleAutosave();invalidate();}
+    private Bitmap snapshot(){if(getWidth()<=0||getHeight()<=0)return null;Bitmap b=Bitmap.createBitmap(getWidth(),getHeight(),Bitmap.Config.ARGB_8888);render(new Canvas(b));return b;}
+    private void scheduleAutosave(){handler.removeCallbacks(autosaveTask);handler.postDelayed(autosaveTask,650);}
+    private File autosaveFile(){return new File(getContext().getFilesDir(),"borun-draw-autosave.png");}
+    private void saveAutosave(){
+        Bitmap b=snapshot();if(b==null)return;
+        try(FileOutputStream out=new FileOutputStream(autosaveFile())){b.compress(Bitmap.CompressFormat.PNG,100,out);out.flush();}
+        catch(Exception e){Toast.makeText(getContext(),"Автосохранение не удалось",Toast.LENGTH_SHORT).show();}
+        finally{b.recycle();}
+    }
+    private void restoreAutosave(){
+        File f=autosaveFile();if(!f.exists())return;
+        try(FileInputStream in=new FileInputStream(f)){restoredBitmap=BitmapFactoryCompat.decode(in);Toast.makeText(getContext(),"Черновик восстановлен",Toast.LENGTH_SHORT).show();invalidate();}
+        catch(Exception e){Toast.makeText(getContext(),"Не удалось восстановить черновик",Toast.LENGTH_SHORT).show();}
+    }
+    private static class BitmapFactoryCompat { static Bitmap decode(FileInputStream in){return android.graphics.BitmapFactory.decodeStream(in);} }
+    public void saveToGallery(){saveImage(Bitmap.CompressFormat.PNG,"png",100,false);}
+    public void exportBoth(){saveImage(Bitmap.CompressFormat.PNG,"png",100,false);saveImage(Bitmap.CompressFormat.JPEG,"jpg",92,false);}
+    private Uri saveImage(Bitmap.CompressFormat format,String ext,int quality,boolean silent){
+        Bitmap b=snapshot();if(b==null)return null;
+        Uri uri=null;
         try{
-            ContentValues values=new ContentValues();values.put(MediaStore.Images.Media.DISPLAY_NAME,"BORUN_DRAW_"+System.currentTimeMillis()+".png");
-            values.put(MediaStore.Images.Media.MIME_TYPE,"image/png");
-            if(Build.VERSION.SDK_INT>=29)values.put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/BORUN DRAW");
-            Uri uri=getContext().getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values);
+            ContentValues v=new ContentValues();v.put(MediaStore.Images.Media.DISPLAY_NAME,"BORUN_DRAW_"+System.currentTimeMillis()+"."+ext);
+            v.put(MediaStore.Images.Media.MIME_TYPE,format==Bitmap.CompressFormat.PNG?"image/png":"image/jpeg");
+            if(Build.VERSION.SDK_INT>=29)v.put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/BORUN DRAW");
+            uri=getContext().getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,v);
             if(uri==null)throw new Exception("Не удалось создать файл");
             OutputStream out=getContext().getContentResolver().openOutputStream(uri);if(out==null)throw new Exception("Не удалось открыть файл");
-            bitmap.compress(Bitmap.CompressFormat.PNG,100,out);out.close();bitmap.recycle();
-            Toast.makeText(getContext(),"Рисунок сохранён в галерею",Toast.LENGTH_LONG).show();
-        }catch(Exception e){bitmap.recycle();Toast.makeText(getContext(),"Ошибка сохранения: "+e.getMessage(),Toast.LENGTH_LONG).show();}
+            try(OutputStream stream=out){b.compress(format,quality,stream);}
+            if(!silent)Toast.makeText(getContext(),"Экспорт сохранён в галерею",Toast.LENGTH_SHORT).show();
+        }catch(Exception e){Toast.makeText(getContext(),"Ошибка экспорта: "+e.getMessage(),Toast.LENGTH_LONG).show();uri=null;}
+        finally{b.recycle();}
+        return uri;
+    }
+    public void shareImage(){
+        Uri uri=saveImage(Bitmap.CompressFormat.PNG,"png",100,true);if(uri==null)return;
+        Intent send=new Intent(Intent.ACTION_SEND);send.setType("image/png");send.putExtra(Intent.EXTRA_STREAM,uri);send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try{getContext().startActivity(Intent.createChooser(send,"Поделиться рисунком"));}
+        catch(Exception e){Toast.makeText(getContext(),"Не удалось открыть меню отправки",Toast.LENGTH_SHORT).show();}
     }
 }
