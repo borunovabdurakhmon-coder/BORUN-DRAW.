@@ -53,6 +53,19 @@ public class MainActivity extends Activity {
         addTool(tools3,"Экспорт",v->drawing.exportBoth());
         addTool(tools3,"Поделиться",v->drawing.shareImage());
         root.addView(tools3,new LinearLayout.LayoutParams(-1,dp(46)));
+        LinearLayout tools4=new LinearLayout(this);tools4.setGravity(Gravity.CENTER);tools4.setPadding(4,0,4,2);
+        addTool(tools4,"Сетка",v->drawing.toggleGrid());
+        addTool(tools4,"Зеркало",v->drawing.toggleMirror());
+        addTool(tools4,"Симметрия",v->drawing.toggleSymmetry());
+        addTool(tools4,"Стиль кисти",v->drawing.cycleStrokeStyle());
+        addTool(tools4,"Прозрачность",v->showOpacityDialog());
+        root.addView(tools4,new LinearLayout.LayoutParams(-1,dp(46)));
+        LinearLayout tools5=new LinearLayout(this);tools5.setGravity(Gravity.CENTER);tools5.setPadding(4,0,4,2);
+        addTool(tools5,"Размер текста",v->showTextSizeDialog());
+        addTool(tools5,"Цвет фона",v->showBackgroundDialog());
+        addTool(tools5,"Очистить всё",v->new AlertDialog.Builder(this).setTitle("Очистить весь холст?").setMessage("Будут удалены рисунки со всех слоёв.").setNegativeButton("Отмена",null).setPositiveButton("Очистить",(d,w)->drawing.clearAll()).show());
+        addTool(tools5,"Сброс масштаба",v->drawing.resetZoom());
+        root.addView(tools5,new LinearLayout.LayoutParams(-1,dp(46)));
         root.addView(drawing,new LinearLayout.LayoutParams(-1,0,1));
         addSizeControl(root,"Размер карандаша",9,p->drawing.setBrushSize(p+1));
         addSizeControl(root,"Размер стиралки",30,p->drawing.setEraserSize(p+1));
@@ -79,6 +92,19 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Добавить текст").setView(input)
             .setPositiveButton("Далее",(d,w)->{String value=input.getText().toString().trim();if(!value.isEmpty()){drawing.setPendingText(value);android.widget.Toast.makeText(this,"Нажми на холст, чтобы поставить текст",android.widget.Toast.LENGTH_LONG).show();}})
             .setNegativeButton("Отмена",null).show();
+    }
+    private void showOpacityDialog(){
+        SeekBar bar=new SeekBar(this);bar.setMax(100);bar.setProgress(100);
+        new AlertDialog.Builder(this).setTitle("Прозрачность кисти").setView(bar)
+            .setPositiveButton("Готово",(d,w)->drawing.setBrushOpacity(bar.getProgress())).setNegativeButton("Отмена",null).show();
+    }
+    private void showTextSizeDialog(){
+        String[] sizes={"Маленький","Средний","Большой","Очень большой"};
+        new AlertDialog.Builder(this).setTitle("Размер текста").setItems(sizes,(d,w)->drawing.setTextSize(new float[]{18,28,40,56}[w])).show();
+    }
+    private void showBackgroundDialog(){
+        String[] names={"Тёмный","Белый","Чёрный","Светло-сиреневый","Кремовый","Зелёный"};
+        new AlertDialog.Builder(this).setTitle("Выбрать фон").setItems(names,(d,w)->drawing.setBackgroundPreset(w)).show();
     }
     private interface SizeListener { void onSizeChanged(int progress); }
     private void addSizeControl(LinearLayout root,String label,int initial,SizeListener listener){
