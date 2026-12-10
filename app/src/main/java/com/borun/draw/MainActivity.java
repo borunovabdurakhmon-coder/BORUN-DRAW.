@@ -54,11 +54,17 @@ public class MainActivity extends Activity {
         root.addView(palette,new LinearLayout.LayoutParams(-1,dp(40)));
         setContentView(root);
     }
-    private void addSizeControl(LinearLayout root,String label,int initial,SeekBar.OnSeekBarChangeListener listener){
+    private interface SizeListener { void onSizeChanged(int progress); }
+    private void addSizeControl(LinearLayout root,String label,int initial,SizeListener listener){
         LinearLayout row=new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(dp(14),0,dp(14),0);
         TextView name=new TextView(this); name.setText(label); name.setTextColor(Color.rgb(205,211,224)); name.setTextSize(12);
         row.addView(name,new LinearLayout.LayoutParams(dp(126),dp(36)));
-        SeekBar bar=new SeekBar(this); bar.setMax(59); bar.setProgress(initial-1); bar.setOnSeekBarChangeListener(listener);
+        SeekBar bar=new SeekBar(this); bar.setMax(59); bar.setProgress(initial-1);
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            @Override public void onProgressChanged(SeekBar seekBar,int progress,boolean fromUser){listener.onSizeChanged(progress);}
+            @Override public void onStartTrackingTouch(SeekBar seekBar){}
+            @Override public void onStopTrackingTouch(SeekBar seekBar){}
+        });
         row.addView(bar,new LinearLayout.LayoutParams(0,dp(36),1));
         root.addView(row,new LinearLayout.LayoutParams(-1,dp(38)));
     }
